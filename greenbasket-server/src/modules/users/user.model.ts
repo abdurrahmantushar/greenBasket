@@ -1,7 +1,8 @@
+
 import mongoose, { Schema } from "mongoose";
 
 export interface IUser {
-    _id: mongoose.Types.ObjectId;
+    _id: string;
     name: string;
     email: string;
     role: "admin" | "manager" | "customer";
@@ -11,6 +12,9 @@ export interface IUser {
 
 const userSchema = new Schema<IUser>(
     {
+        _id: {
+            type: String,
+        },
         name: {
             type: String,
         },
