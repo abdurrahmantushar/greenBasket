@@ -1,4 +1,7 @@
+
 import { z } from "zod";
+
+const storeIdSchema = z.string().regex(/^[a-f\d]{24}$/i);
 
 const storeFields = {
   name: z.string().trim().min(2).max(100),
@@ -16,12 +19,12 @@ const storeFields = {
 };
 
 export const createStoreSchema = z.object({
-  body: z.object(storeFields),
+  body: z.object(storeFields).strict(),
 });
 
 export const updateStoreSchema = z.object({
   params: z.object({
-    id: z.string().regex(/^[a-f\d]{24}$/i),
+    id: storeIdSchema,
   }),
   body: z
     .object({
@@ -29,6 +32,7 @@ export const updateStoreSchema = z.object({
       isActive: z.boolean().optional(),
     })
     .partial()
+    .strict()
     .refine((data) => Object.keys(data).length > 0, {
       message: "At least one field is required",
     }),
@@ -36,9 +40,18 @@ export const updateStoreSchema = z.object({
 
 export const assignManagerSchema = z.object({
   params: z.object({
-    id: z.string().regex(/^[a-f\d]{24}$/i),
+    id: storeIdSchema,
   }),
   body: z.object({
-    managerId: z.string().regex(/^[a-f\d]{24}$/i),
+    managerId: storeIdSchema,
+  }),
+});
+
+export const rejectStoreSchema = z.object({
+  params: z.object({
+    id: storeIdSchema,
+  }),
+  body: z.object({
+    reason: z.string().trim().min(5).max(500),
   }),
 });

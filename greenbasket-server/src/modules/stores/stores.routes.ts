@@ -1,28 +1,68 @@
+
 import { Router } from "express";
 
 import { authenticate } from "../../middlewares/auth.middleware.js";
+import { authorizeRoles } from "../../middlewares/role.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
 import { storeController } from "./stores.controller.js";
 import {
   assignManagerSchema,
   createStoreSchema,
+  rejectStoreSchema,
   updateStoreSchema,
 } from "./store.validation.js";
-import { authorizeRoles } from "../../middlewares/role.middleware.js";
 
 export const storeRoutes = Router();
 
 const adminOnly = [authenticate, authorizeRoles("admin")];
+const managerOnly = [authenticate, authorizeRoles("manager")];
+const adminManagerOnly = [
+  authenticate,
+  authorizeRoles("admin", "manager"),
+];
 
-storeRoutes.get("/", storeController.getAllStores);
+storeRoutes.get(
+  "/pending",
+  ...adminOnly,
+  storeController.getPendingStores,
+);
 
-storeRoutes.get("/:id", storeController.getStoreById);
+storeRoutes.get(
+  "/my-store",
+  ...managerOnly,
+  storeController.getMyStore,
+);
+
+storeRoutes.get(
+  "/",
+  ...adminOnly,
+  storeController.getAllStores,
+);
+
+storeRoutes.get(
+  "/:id",
+  ...adminOnly,
+  storeController.getStoreById,
+);
 
 storeRoutes.post(
   "/",
-  ...adminOnly,
+  ...adminManagerOnly,
   validate(createStoreSchema),
   storeController.createStore,
+);
+
+storeRoutes.patch(
+  "/:id/approve",
+  ...adminOnly,
+  storeController.approveStore,
+);
+
+storeRoutes.patch(
+  "/:id/reject",
+  ...adminOnly,
+  validate(rejectStoreSchema),
+  storeController.rejectStore,
 );
 
 storeRoutes.patch(
