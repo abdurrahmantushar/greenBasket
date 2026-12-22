@@ -17,6 +17,7 @@ if (!databaseName) {
 const client = new MongoClient(mongoUri);
 const db = client.db(databaseName);
 
+
 export const auth = betterAuth({
   database: mongodbAdapter(db),
 

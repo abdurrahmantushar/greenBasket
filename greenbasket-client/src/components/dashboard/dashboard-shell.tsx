@@ -49,6 +49,16 @@ admin: [
   { name: "Categories", href: "/admin/categories", icon: Tags },
   { name: "Transactions", href: "/admin/transactions", icon: Receipt },
   { name: "My Profile", href: "/admin/profile", icon: Settings },
+  {
+  name: "Store Requests",
+  href: "/admin/store-requests",
+  icon: Store,
+},
+{
+  name: "User Management",
+  href: "/admin/users",
+  icon: Users,
+}
 ],
 
   manager: [
@@ -57,6 +67,7 @@ admin: [
     { name: "Manage Products", href: "/manager/products", icon: Package },
     { name: "Manage Orders", href: "/manager/orders", icon: Receipt },
     { name: "My Profile", href: "/manager/profile", icon: UserCircle },
+    {name: "Store Request",href: "/manager/store-request",icon: Store,}
   ],
 
   customer: [
