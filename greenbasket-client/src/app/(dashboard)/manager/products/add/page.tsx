@@ -1,3 +1,811 @@
-export default function Page() {
-  return <main />;
+
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import {
+  ArrowLeft,
+  ImagePlus,
+  Package,
+  Store,
+  Tag,
+  DollarSign,
+  Boxes,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+  X,
+  Sparkles,
+} from "lucide-react";
+import { toast } from "sonner";
+import { useSession } from "@/lib/auth-client";
+import { api } from "@/lib/axios";
+import {
+  categoryService,
+  type Category,
+} from "@/services/category.service";
+
+interface StoreData {
+  _id: string;
+  name: string;
+  slug: string;
+  address?: string;
+  isActive: boolean;
+  managerId?: {
+    _id: string;
+    name?: string;
+    email?: string;
+  } | string | null;
+}
+
+interface ProductForm {
+  name: string;
+  slug: string;
+  description: string;
+  categoryId: string;
+  price: string;
+  discount: string;
+  stock: string;
+  unit: string;
+  images: string;
+  isFeatured: boolean;
+  isAvailable: boolean;
+}
+
+const initialForm: ProductForm = {
+  name: "",
+  slug: "",
+  description: "",
+  categoryId: "",
+  price: "",
+  discount: "0",
+  stock: "",
+  unit: "kg",
+  images: "",
+  isFeatured: false,
+  isAvailable: true,
+};
+
+const generateSlug = (value: string) =>
+  value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+export default function AddProductPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+
+  const [form, setForm] = useState<ProductForm>(initialForm);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [assignedStore, setAssignedStore] = useState<StoreData | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
+
+  const userId = session?.user?.id;
+  const userRole = session?.user?.role;
+
+  const images = useMemo(
+    () =>
+      form.images
+        .split("\n")
+        .map((image) => image.trim())
+        .filter(Boolean),
+    [form.images],
+  );
+
+  const previewImage = images[0];
+
+  const updateField = <K extends keyof ProductForm>(
+    field: K,
+    value: ProductForm[K],
+  ) => {
+    setForm((previous) => ({
+      ...previous,
+      [field]: value,
+    }));
+  };
+
+  const fetchInitialData = useCallback(async () => {
+    if (!userId) return;
+
+    setLoading(true);
+
+    try {
+      const [categoryResult, storeResponse] = await Promise.all([
+        categoryService.getAllCategories(),
+        api.get("/stores"),
+      ]);
+
+      const stores: StoreData[] = storeResponse.data.data || [];
+
+      const managerStore = stores.find((store) => {
+        const managerId =
+          typeof store.managerId === "object" && store.managerId !== null
+            ? store.managerId._id
+            : store.managerId;
+
+        return managerId === userId && store.isActive;
+      });
+
+      setCategories(categoryResult);
+      setAssignedStore(managerStore || null);
+    } catch (error) {
+      console.error("Failed to load product form data:", error);
+      toast.error("Failed to load categories or store information.");
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (isPending) return;
+
+    if (!userId || userRole !== "manager") {
+      setLoading(false);
+      return;
+    }
+
+    fetchInitialData();
+  }, [isPending, userId, userRole, fetchInitialData]);
+
+  const handleNameChange = (value: string) => {
+    setForm((previous) => ({
+      ...previous,
+      name: value,
+      slug: slugManuallyEdited
+        ? previous.slug
+        : generateSlug(value),
+    }));
+  };
+
+  const handleSlugChange = (value: string) => {
+    setSlugManuallyEdited(true);
+    updateField("slug", generateSlug(value));
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (userRole !== "manager") {
+      toast.error("Only managers can create products.");
+      return;
+    }
+
+    if (!assignedStore) {
+      toast.error("You don't have an assigned active store.");
+      return;
+    }
+
+    if (!form.categoryId) {
+      toast.error("Please select a category.");
+      return;
+    }
+
+    const price = Number(form.price);
+    const discount = Number(form.discount);
+    const stock = Number(form.stock);
+
+    if (!Number.isFinite(price) || price <= 0) {
+      toast.error("Please enter a valid product price.");
+      return;
+    }
+
+    if (!Number.isFinite(discount) || discount < 0 || discount > 100) {
+      toast.error("Discount must be between 0 and 100.");
+      return;
+    }
+
+    if (!Number.isInteger(stock) || stock < 0) {
+      toast.error("Stock must be a valid non-negative whole number.");
+      return;
+    }
+
+    if (!form.name.trim() || !form.slug.trim() || !form.description.trim()) {
+      toast.error("Please complete all required fields.");
+      return;
+    }
+
+    if (images.some((image) => !/^https?:\/\/.+/i.test(image))) {
+      toast.error("Please enter valid HTTP or HTTPS image URLs.");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      await api.post("/products", {
+        name: form.name.trim(),
+        slug: form.slug.trim(),
+        description: form.description.trim(),
+        categoryId: form.categoryId,
+        storeId: assignedStore._id,
+        price,
+        discount,
+        stock,
+        unit: form.unit,
+        images,
+        isFeatured: form.isFeatured,
+        isAvailable: form.isAvailable,
+      });
+
+      toast.success("Product created successfully!");
+      router.push("/manager/products");
+      router.refresh();
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to create product.";
+
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (isPending || loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-9 w-9 animate-spin text-green-700" />
+          <p className="text-sm font-medium text-gray-500">
+            Preparing product form...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!userId || userRole !== "manager") {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-5">
+        <div className="max-w-md rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
+          <AlertCircle className="mx-auto mb-4 h-12 w-12 text-red-500" />
+          <h2 className="text-xl font-bold text-gray-900">
+            Access Restricted
+          </h2>
+          <p className="mt-2 text-sm text-gray-500">
+            Only authenticated store managers can create products.
+          </p>
+          <Link
+            href="/"
+            className="mt-5 inline-flex rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white hover:bg-green-800"
+          >
+            Back to Home
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!assignedStore) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center p-5">
+        <div className="max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-sm">
+          <Store className="mx-auto mb-4 h-12 w-12 text-amber-500" />
+          <h2 className="text-xl font-bold text-gray-900">
+            No Store Assigned
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-gray-500">
+            You need an active assigned store before you can create products.
+            Please contact the administrator.
+          </p>
+          <Link
+            href="/manager"
+            className="mt-5 inline-flex rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white hover:bg-green-800"
+          >
+            Back to Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F7FAF7] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl">
+        <motion.div
+          initial={{ opacity: 0, y: 15 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-7"
+        >
+          <Link
+            href="/manager/products"
+            className="mb-5 inline-flex items-center gap-2 text-sm font-medium text-gray-500 transition hover:text-green-700"
+          >
+            <ArrowLeft size={17} />
+            Back to Products
+          </Link>
+
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <div className="mb-2 flex items-center gap-2">
+                <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-800">
+                  PRODUCT MANAGEMENT
+                </span>
+                <Sparkles size={16} className="text-green-600" />
+              </div>
+
+              <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl">
+                Add New Product
+              </h1>
+
+              <p className="mt-2 text-sm text-gray-500">
+                Add a grocery product to your assigned store inventory.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-2xl border border-green-100 bg-white p-3 shadow-sm">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-100 text-green-700">
+                <Store size={22} />
+              </div>
+              <div>
+                <p className="text-xs font-medium text-gray-400">
+                  Assigned Store
+                </p>
+                <p className="max-w-[190px] truncate text-sm font-bold text-gray-800">
+                  {assignedStore.name}
+                </p>
+              </div>
+              <CheckCircle2 size={18} className="text-green-600" />
+            </div>
+          </div>
+        </motion.div>
+
+        <form onSubmit={handleSubmit}>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="space-y-6 lg:col-span-2">
+              <motion.section
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.05 }}
+                className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7"
+              >
+                <div className="mb-6 flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-700">
+                    <Package size={21} />
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-gray-900">
+                      Basic Information
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      Enter the product details.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-5">
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-gray-700">
+                      Product Name *
+                    </label>
+                    <input
+                      required
+                      value={form.name}
+                      onChange={(event) =>
+                        handleNameChange(event.target.value)
+                      }
+                      placeholder="e.g. Fresh Red Apples"
+                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-gray-700">
+                      Product Slug *
+                    </label>
+                    <input
+                      required
+                      value={form.slug}
+                      onChange={(event) =>
+                        handleSlugChange(event.target.value)
+                      }
+                      placeholder="fresh-red-apples"
+                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
+                    />
+                    <p className="mt-1.5 text-xs text-gray-400">
+                      Automatically generated from product name. You can edit it.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-gray-700">
+                      Product Description *
+                    </label>
+                    <textarea
+                      required
+                      rows={5}
+                      maxLength={2000}
+                      value={form.description}
+                      onChange={(event) =>
+                        updateField("description", event.target.value)
+                      }
+                      placeholder="Describe the product, quality, freshness and other details..."
+                      className="w-full resize-y rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
+                    />
+                    <p className="mt-1 text-right text-xs text-gray-400">
+                      {form.description.length}/2000
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-700">
+                      <Tag size={16} className="text-green-700" />
+                      Product Category *
+                    </label>
+                    <select
+                      required
+                      value={form.categoryId}
+                      onChange={(event) =>
+                        updateField("categoryId", event.target.value)
+                      }
+                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
+                    >
+                      <option value="">Select a category</option>
+                      {categories.map((category) => (
+                        <option key={category._id} value={category._id}>
+                          {category.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    {categories.length === 0 && (
+                      <p className="mt-2 text-xs text-red-500">
+                        No active categories found. Please contact the admin.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </motion.section>
+
+              <motion.section
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 }}
+                className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7"
+              >
+                <div className="mb-6 flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                    <DollarSign size={21} />
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-gray-900">
+                      Pricing & Inventory
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      Set product price, discount and available stock.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-gray-700">
+                      Regular Price (৳) *
+                    </label>
+                    <input
+                      required
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={form.price}
+                      onChange={(event) =>
+                        updateField("price", event.target.value)
+                      }
+                      placeholder="120"
+                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-gray-700">
+                      Discount (%)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="1"
+                      value={form.discount}
+                      onChange={(event) =>
+                        updateField("discount", event.target.value)
+                      }
+                      placeholder="0"
+                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-gray-700">
+                      Available Stock *
+                    </label>
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={form.stock}
+                      onChange={(event) =>
+                        updateField("stock", event.target.value)
+                      }
+                      placeholder="50"
+                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold text-gray-700">
+                      Product Unit *
+                    </label>
+                    <select
+                      required
+                      value={form.unit}
+                      onChange={(event) =>
+                        updateField("unit", event.target.value)
+                      }
+                      className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
+                    >
+                      <option value="kg">Kilogram (kg)</option>
+                      <option value="g">Gram (g)</option>
+                      <option value="liter">Liter</option>
+                      <option value="ml">Milliliter (ml)</option>
+                      <option value="piece">Piece</option>
+                      <option value="pack">Pack</option>
+                      <option value="dozen">Dozen</option>
+                      <option value="box">Box</option>
+                      <option value="bottle">Bottle</option>
+                    </select>
+                  </div>
+                </div>
+
+                {Number(form.price) > 0 && (
+                  <div className="mt-5 rounded-xl bg-green-50 p-4">
+                    <p className="text-xs font-medium text-green-800">
+                      Customer Selling Price
+                    </p>
+                    <div className="mt-1 flex items-center gap-3">
+                      <span className="text-2xl font-extrabold text-green-800">
+                        ৳
+                        {(
+                          Number(form.price) *
+                          (1 - Math.min(100, Math.max(0, Number(form.discount) || 0)) / 100)
+                        ).toFixed(2)}
+                      </span>
+
+                      {Number(form.discount) > 0 &&
+                        Number(form.discount) <= 100 && (
+                          <span className="rounded-full bg-green-200 px-2.5 py-1 text-xs font-bold text-green-800">
+                            {form.discount}% OFF
+                          </span>
+                        )}
+                    </div>
+                  </div>
+                )}
+              </motion.section>
+
+              <motion.section
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.15 }}
+                className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7"
+              >
+                <div className="mb-6 flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
+                    <ImagePlus size={21} />
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-gray-900">
+                      Product Images
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      Add image URLs, one URL per line.
+                    </p>
+                  </div>
+                </div>
+
+                <textarea
+                  rows={4}
+                  value={form.images}
+                  onChange={(event) =>
+                    updateField("images", event.target.value)
+                  }
+                  placeholder={"https://example.com/product-image.jpg\nhttps://example.com/another-image.jpg"}
+                  className="w-full resize-y rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
+                />
+
+                <p className="mt-2 text-xs text-gray-400">
+                  You can add multiple image URLs. The first image will be used
+                  as the main product image.
+                </p>
+
+                {previewImage && (
+                  <div className="mt-5">
+                    <p className="mb-3 text-sm font-semibold text-gray-700">
+                      Image Preview
+                    </p>
+
+                    <div className="relative h-48 w-48 overflow-hidden rounded-2xl border border-gray-200 bg-gray-50">
+                      <img
+                        src={previewImage}
+                        alt="Product preview"
+                        className="h-full w-full object-cover"
+                        onError={(event) => {
+                          event.currentTarget.style.display = "none";
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </motion.section>
+            </div>
+
+            <div className="space-y-6">
+              <motion.section
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+                className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+              >
+                <div className="mb-5 flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-700">
+                    <Boxes size={21} />
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-gray-900">
+                      Store Information
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      Your assigned store
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-green-100 bg-green-50/70 p-4">
+                  <div className="flex items-center gap-2">
+                    <Store size={18} className="text-green-700" />
+                    <span className="text-sm font-bold text-green-900">
+                      {assignedStore.name}
+                    </span>
+                  </div>
+
+                  {assignedStore.address && (
+                    <p className="mt-2 text-xs leading-5 text-gray-500">
+                      {assignedStore.address}
+                    </p>
+                  )}
+
+                  <div className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-green-700">
+                    <CheckCircle2 size={14} />
+                    Assigned to your account
+                  </div>
+                </div>
+              </motion.section>
+
+              <motion.section
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.25 }}
+                className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+              >
+                <h2 className="mb-5 font-bold text-gray-900">
+                  Product Visibility
+                </h2>
+
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-100 p-3 transition hover:border-green-200">
+                  <input
+                    type="checkbox"
+                    checked={form.isAvailable}
+                    onChange={(event) =>
+                      updateField("isAvailable", event.target.checked)
+                    }
+                    className="mt-1 h-4 w-4 accent-green-700"
+                  />
+
+                  <span>
+                    <span className="block text-sm font-semibold text-gray-800">
+                      Available for Sale
+                    </span>
+                    <span className="mt-1 block text-xs leading-5 text-gray-500">
+                      Customers can see and purchase this product.
+                    </span>
+                  </span>
+                </label>
+
+                <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-xl border border-gray-100 p-3 transition hover:border-green-200">
+                  <input
+                    type="checkbox"
+                    checked={form.isFeatured}
+                    onChange={(event) =>
+                      updateField("isFeatured", event.target.checked)
+                    }
+                    className="mt-1 h-4 w-4 accent-green-700"
+                  />
+
+                  <span>
+                    <span className="block text-sm font-semibold text-gray-800">
+                      Featured Product
+                    </span>
+                    <span className="mt-1 block text-xs leading-5 text-gray-500">
+                      Mark this product as featured.
+                    </span>
+                  </span>
+                </label>
+              </motion.section>
+
+              <motion.section
+                initial={{ opacity: 0, y: 15 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.3 }}
+                className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+              >
+                <h2 className="mb-3 font-bold text-gray-900">
+                  Product Checklist
+                </h2>
+
+                <div className="space-y-3 text-sm">
+                  {[
+                    { label: "Product name", done: !!form.name.trim() },
+                    { label: "Product slug", done: !!form.slug.trim() },
+                    { label: "Description", done: !!form.description.trim() },
+                    { label: "Category", done: !!form.categoryId },
+                    { label: "Price", done: Number(form.price) > 0 },
+                    { label: "Stock", done: form.stock !== "" && Number(form.stock) >= 0 },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span className="text-gray-600">{item.label}</span>
+                      {item.done ? (
+                        <CheckCircle2
+                          size={17}
+                          className="text-green-600"
+                        />
+                      ) : (
+                        <X size={17} className="text-gray-300" />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </motion.section>
+
+              <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+                <button
+                  type="submit"
+                  disabled={submitting || categories.length === 0}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#16852B] px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0F5F24] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 size={18} className="animate-spin" />
+                      Creating Product...
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 size={18} />
+                      Create Product
+                    </>
+                  )}
+                </button>
+
+                <Link
+                  href="/manager/products"
+                  className="block w-full rounded-xl border border-gray-200 px-5 py-3 text-center text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
+                >
+                  Cancel
+                </Link>
+              </div>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
 }

@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search,
@@ -30,6 +30,10 @@ import { toast } from "sonner";
 import CartDrawer from "@/components/cart/cart-drawer";
 import { useCart } from "@/components/cart/cart-context";
 import { useSession, signOut } from "@/lib/auth-client";
+import {
+  categoryService,
+  type Category,
+} from "@/services/category.service";
 
 const navLinks = [
   { name: "Home", href: "/" },
@@ -38,17 +42,6 @@ const navLinks = [
   { name: "Deals", href: "/shop" },
   { name: "About Us", href: "/" },
   { name: "Contact Us", href: "/" },
-];
-
-const categories = [
-  "Fruits & Vegetables",
-  "Dairy & Eggs",
-  "Meat & Fish",
-  "Bakery & Snacks",
-  "Beverages",
-  "Rice & Pulses",
-  "Personal Care",
-  "Household Care",
 ];
 
 const roleNavigation = {
@@ -81,14 +74,49 @@ export default function Navbar() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
+  const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+
   const { itemCount } = useCart();
   const { data: session, isPending } = useSession();
 
+  useEffect(() => {
+    let active = true;
+
+    const fetchCategories = async () => {
+      try {
+        const result = await categoryService.getAllCategories();
+
+        if (active) {
+          setCategories(result);
+        }
+      } catch (error) {
+        console.error("Failed to load categories:", error);
+
+        if (active) {
+          setCategories([]);
+        }
+      } finally {
+        if (active) {
+          setCategoriesLoading(false);
+        }
+      }
+    };
+
+    fetchCategories();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const user = session?.user;
+
   const userRole = (
     user as typeof user & { role?: string }
   )?.role?.toLowerCase() as UserRole | undefined;
@@ -131,6 +159,44 @@ export default function Navbar() {
 
   const closeMobileMenu = () => {
     setMobileMenuOpen(false);
+    setMobileCategoriesOpen(false);
+  };
+
+  const renderCategories = (mobile = false) => {
+    if (categoriesLoading) {
+      return (
+        <p className="px-4 py-3 text-sm text-gray-500">
+          Loading categories...
+        </p>
+      );
+    }
+
+    if (categories.length === 0) {
+      return (
+        <p className="px-4 py-3 text-sm text-gray-500">
+          No categories available.
+        </p>
+      );
+    }
+
+    return categories.map((category) => (
+      <Link
+        key={category._id}
+        href={`/shop?category=${encodeURIComponent(category.slug)}`}
+        onClick={() => {
+          setCategoryOpen(false);
+
+          if (mobile) {
+            closeMobileMenu();
+          }
+        }}
+        className={`block text-sm text-gray-600 transition hover:bg-green-50 hover:text-green-700 ${
+          mobile ? "rounded-lg px-3 py-2.5" : "px-4 py-3"
+        }`}
+      >
+        {category.name}
+      </Link>
+    ));
   };
 
   return (
@@ -175,24 +241,21 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => setCategoryOpen(!categoryOpen)}
+                aria-expanded={categoryOpen}
                 className="flex h-12 items-center gap-2 rounded-full border border-gray-200 px-5 text-base font-medium text-gray-700 transition hover:border-green-600"
               >
                 All Categories
-                <ChevronDown size={18} />
+                <ChevronDown
+                  size={18}
+                  className={`transition ${
+                    categoryOpen ? "rotate-180" : ""
+                  }`}
+                />
               </button>
 
               {categoryOpen && (
-                <div className="absolute left-0 top-14 z-50 w-60 overflow-hidden rounded-xl border border-gray-100 bg-white py-2 shadow-xl">
-                  {categories.map((category) => (
-                    <Link
-                      key={category}
-                      href={`/shop?category=${encodeURIComponent(category)}`}
-                      onClick={() => setCategoryOpen(false)}
-                      className="block px-4 py-3 text-sm text-gray-600 transition hover:bg-green-50 hover:text-green-700"
-                    >
-                      {category}
-                    </Link>
-                  ))}
+                <div className="absolute left-0 top-14 z-50 max-h-80 w-60 overflow-y-auto rounded-xl border border-gray-100 bg-white py-2 shadow-xl">
+                  {renderCategories()}
                 </div>
               )}
             </div>
@@ -270,7 +333,9 @@ export default function Navbar() {
                     {userImage ? (
                       <span
                         className="h-full w-full bg-cover bg-center"
-                        style={{ backgroundImage: `url("${userImage}")` }}
+                        style={{
+                          backgroundImage: `url("${userImage}")`,
+                        }}
                       />
                     ) : (
                       initials
@@ -383,16 +448,8 @@ export default function Navbar() {
                 <ChevronDown size={15} />
               </button>
 
-              <div className="invisible absolute left-0 top-full z-50 mt-2 w-60 rounded-xl border border-gray-100 bg-white py-2 opacity-0 shadow-xl transition-all group-hover:visible group-hover:opacity-100">
-                {categories.map((category) => (
-                  <Link
-                    key={category}
-                    href={`/shop?category=${encodeURIComponent(category)}`}
-                    className="block px-4 py-2.5 text-sm text-gray-600 transition hover:bg-green-50 hover:text-green-700"
-                  >
-                    {category}
-                  </Link>
-                ))}
+              <div className="invisible absolute left-0 top-full z-50 mt-2 max-h-80 w-60 overflow-y-auto rounded-xl border border-gray-100 bg-white py-2 opacity-0 shadow-xl transition-all group-hover:visible group-hover:opacity-100">
+                {renderCategories()}
               </div>
             </div>
 
@@ -439,6 +496,7 @@ export default function Navbar() {
                 placeholder="Search groceries..."
                 className="min-w-0 flex-1 px-3 text-sm outline-none"
               />
+
               <button
                 type="submit"
                 aria-label="Search"
@@ -461,6 +519,35 @@ export default function Navbar() {
               ))}
             </nav>
 
+            <div className="mt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setMobileCategoriesOpen(!mobileCategoriesOpen)
+                }
+                aria-expanded={mobileCategoriesOpen}
+                className="flex w-full items-center justify-between rounded-lg px-3 py-3 text-sm font-semibold text-gray-700 transition hover:bg-green-50 hover:text-green-700"
+              >
+                <span className="flex items-center gap-2">
+                  <Menu size={18} />
+                  Categories
+                </span>
+
+                <ChevronDown
+                  size={17}
+                  className={`transition ${
+                    mobileCategoriesOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {mobileCategoriesOpen && (
+                <div className="ml-3 max-h-64 overflow-y-auto border-l border-green-100 pl-3">
+                  {renderCategories(true)}
+                </div>
+              )}
+            </div>
+
             <div className="my-3 border-t border-gray-100" />
 
             {isPending ? (
@@ -472,7 +559,9 @@ export default function Navbar() {
                     {userImage ? (
                       <span
                         className="h-full w-full bg-cover bg-center"
-                        style={{ backgroundImage: `url("${userImage}")` }}
+                        style={{
+                          backgroundImage: `url("${userImage}")`,
+                        }}
                       />
                     ) : (
                       initials

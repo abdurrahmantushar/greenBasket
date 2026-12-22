@@ -1,10 +1,20 @@
+
 "use client";
 
-import { createContext, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
+import { cartService } from "@/services/cart.service";
+import { useSession } from "@/lib/auth-client";
 
 export type CartItem = {
-  id: number;
+  id: string;
   name: string;
   category: string;
   image: string;
@@ -12,14 +22,16 @@ export type CartItem = {
   oldPrice: number;
   quantity: number;
   unit: string;
+  stock: number;
 };
 
 type CartContextValue = {
   items: CartItem[];
-  addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => void;
-  updateQuantity: (id: number, change: number) => void;
-  removeItem: (id: number) => void;
-  clearCart: () => void;
+  loading: boolean;
+  addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => Promise<void>;
+  updateQuantity: (id: string, change: number) => Promise<void>;
+  removeItem: (id: string) => Promise<void>;
+  clearCart: () => Promise<void>;
   subtotal: number;
   originalTotal: number;
   deliveryCharge: number;
@@ -28,94 +40,191 @@ type CartContextValue = {
   itemCount: number;
 };
 
-const initialItems: CartItem[] = [
-  {
-    id: 1,
-    name: "Fresh Red Apples",
-    category: "Fruits & Vegetables",
-    image: "/images/products/apples.png",
-    price: 180,
-    oldPrice: 220,
-    quantity: 2,
-    unit: "1 kg",
-  },
-  {
-    id: 2,
-    name: "Organic Fresh Milk",
-    category: "Dairy & Eggs",
-    image: "/images/products/fresh-milk.png",
-    price: 90,
-    oldPrice: 110,
-    quantity: 1,
-    unit: "1 L",
-  },
-  {
-    id: 3,
-    name: "Fresh Green Broccoli",
-    category: "Fresh Vegetables",
-    image: "/images/products/broccoli.png",
-    price: 120,
-    oldPrice: 150,
-    quantity: 2,
-    unit: "500 g",
-  },
-];
+type BackendProduct = {
+  _id: string;
+  name: string;
+  price: number;
+  discount?: number;
+  images?: string[];
+  stock: number;
+  unit: string;
+  isAvailable: boolean;
+  storeId?: {
+    name?: string;
+    slug?: string;
+  } | string;
+};
+
+type BackendCart = {
+  items: {
+    _id?: string;
+    productId: BackendProduct | string;
+    quantity: number;
+  }[];
+};
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>(initialItems);
+const normalizeCart = (cart: BackendCart): CartItem[] => {
+  return (cart.items || [])
+    .filter(
+      (item) =>
+        typeof item.productId === "object" &&
+        item.productId !== null,
+    )
+    .map((item) => {
+      const product = item.productId as BackendProduct;
+      const price = Number(product.price) || 0;
+      const discount = Number(product.discount) || 0;
 
-  const addItem = (item: Omit<CartItem, "quantity">, quantity = 1) => {
-    setItems((current) => {
-      const existing = current.find((entry) => entry.id === item.id);
-      if (existing) {
-        return current.map((entry) =>
-          entry.id === item.id
-            ? { ...entry, quantity: entry.quantity + quantity }
-            : entry
-        );
-      }
-      return [...current, { ...item, quantity }];
+      const oldPrice =
+        discount > 0 && discount < 100
+          ? Math.round(price / (1 - discount / 100))
+          : price;
+
+      return {
+        id: product._id,
+        name: product.name,
+        category:
+          typeof product.storeId === "object"
+            ? product.storeId?.name || "Grocery"
+            : "Grocery",
+        image:
+          product.images?.[0] ||
+          "/images/products/product-placeholder.png",
+        price,
+        oldPrice,
+        quantity: item.quantity,
+        unit: product.unit || "1 unit",
+        stock: product.stock,
+      };
     });
+};
+
+export function CartProvider({ children }: { children: ReactNode }) {
+  const { data: session, isPending } = useSession();
+
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const isCustomer = session?.user?.role === "customer";
+
+  const fetchCart = useCallback(async () => {
+    if (!isCustomer) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const cart = await cartService.getCart();
+      setItems(normalizeCart(cart as BackendCart));
+    } catch (error) {
+      console.error("Failed to load cart:", error);
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [isCustomer]);
+
+  useEffect(() => {
+    if (isPending) return;
+
+    if (!isCustomer) {
+      setItems([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    fetchCart();
+  }, [isPending, isCustomer, fetchCart]);
+
+  const addItem = async (
+    item: Omit<CartItem, "quantity">,
+    quantity = 1,
+  ) => {
+    if (!isCustomer) {
+      throw new Error("Only customers can add products to cart");
+    }
+
+    await cartService.addToCart(item.id, quantity);
+    await fetchCart();
   };
 
-  const updateQuantity = (id: number, change: number) => {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === id
-          ? { ...item, quantity: Math.max(1, item.quantity + change) }
-          : item
-      )
+  const updateQuantity = async (id: string, change: number) => {
+    if (!isCustomer) {
+      throw new Error("Only customers can update their cart");
+    }
+
+    const currentItem = items.find((item) => item.id === id);
+
+    if (!currentItem) return;
+
+    const newQuantity = Math.max(
+      1,
+      Math.min(currentItem.stock, currentItem.quantity + change),
     );
+
+    if (newQuantity === currentItem.quantity) return;
+
+    await cartService.updateCartItem(id, newQuantity);
+    await fetchCart();
   };
 
-  const removeItem = (id: number) => {
-    setItems((current) => current.filter((item) => item.id !== id));
+  const removeItem = async (id: string) => {
+    if (!isCustomer) {
+      throw new Error("Only customers can remove cart items");
+    }
+
+    await cartService.removeCartItem(id);
+    await fetchCart();
   };
 
-  const clearCart = () => setItems([]);
+  const clearCart = async () => {
+    if (!isCustomer) {
+      throw new Error("Only customers can clear their cart");
+    }
+
+    await cartService.clearCart();
+    setItems([]);
+  };
 
   const subtotal = useMemo(
-    () => items.reduce((total, item) => total + item.price * item.quantity, 0),
-    [items]
+    () =>
+      items.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0,
+      ),
+    [items],
   );
+
   const originalTotal = useMemo(
-    () => items.reduce((total, item) => total + item.oldPrice * item.quantity, 0),
-    [items]
+    () =>
+      items.reduce(
+        (sum, item) => sum + item.oldPrice * item.quantity,
+        0,
+      ),
+    [items],
   );
-  const deliveryCharge = items.length === 0 ? 0 : subtotal >= 1000 ? 0 : 60;
+
+  const deliveryCharge =
+    items.length === 0 ? 0 : subtotal >= 1000 ? 0 : 60;
+
   const totalSavings = originalTotal - subtotal;
   const total = subtotal + deliveryCharge;
+
   const itemCount = useMemo(
-    () => items.reduce((sum, item) => sum + item.quantity, 0),
-    [items]
+    () =>
+      items.reduce((sum, item) => sum + item.quantity, 0),
+    [items],
   );
 
   return (
     <CartContext.Provider
       value={{
         items,
+        loading,
         addItem,
         updateQuantity,
         removeItem,
@@ -135,8 +244,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
 export function useCart() {
   const context = useContext(CartContext);
+
   if (!context) {
     throw new Error("useCart must be used within a CartProvider");
   }
+
   return context;
 }

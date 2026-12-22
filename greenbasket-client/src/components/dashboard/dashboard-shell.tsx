@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { toast } from "sonner";
 import type { LucideIcon } from "lucide-react";
 import {
-  Bell,
+  Tags,  Bell,
   ChevronDown,
   ChevronRight,
   Heart,
@@ -42,13 +42,14 @@ type NavItem = {
 };
 
 const navigation: Record<DashboardRole, NavItem[]> = {
-  admin: [
-    { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
-    { name: "Store Managers", href: "/admin/store-managers", icon: Users },
-    { name: "Stores", href: "/admin/stores", icon: Store },
-    { name: "Transactions", href: "/admin/transactions", icon: Receipt },
-    { name: "My Profile", href: "/admin/profile", icon: Settings },
-  ],
+admin: [
+  { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
+  { name: "Store Managers", href: "/admin/store-managers", icon: Users },
+  { name: "Stores", href: "/admin/stores", icon: Store },
+  { name: "Categories", href: "/admin/categories", icon: Tags },
+  { name: "Transactions", href: "/admin/transactions", icon: Receipt },
+  { name: "My Profile", href: "/admin/profile", icon: Settings },
+],
 
   manager: [
     { name: "Dashboard", href: "/manager", icon: LayoutDashboard },
