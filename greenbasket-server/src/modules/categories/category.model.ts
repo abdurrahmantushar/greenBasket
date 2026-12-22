@@ -1,7 +1,46 @@
-import { model, Schema, type InferSchemaType } from "mongoose";
+import mongoose, { Schema } from "mongoose";
 
-const categorySchema = new Schema({}, { timestamps: true });
+export interface ICategory {
+  name: string;
+  slug: string;
+  description?: string;
+  image?: string;
+  isActive: boolean;
+}
 
-export type Category = InferSchemaType<typeof categorySchema>;
+const categorySchema = new Schema<ICategory>(
+  {
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    slug: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
+    description: {
+      type: String,
+      trim: true,
+    },
+    image: {
+      type: String,
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  {
+    timestamps: true,
+  },
+);
 
-export const CategoryModel = model("Category", categorySchema);
+categorySchema.index({ name: "text", description: "text" });
+
+export const Category =
+  mongoose.models.Category ||
+  mongoose.model<ICategory>("Category", categorySchema);

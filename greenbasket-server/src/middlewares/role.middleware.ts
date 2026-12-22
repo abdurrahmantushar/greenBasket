@@ -5,11 +5,17 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 
 export const authorizeRoles = (...roles: string[]) =>
   asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
-    const role = req.user?.role;
+    if (!req.user) {
+      throw new ApiError(401, "Authentication required");
+    }
 
-    if (typeof role !== "string" || !roles.includes(role)) {
-      throw new ApiError(403, "Forbidden");
+    if (!roles.includes(req.user.role as string)) {
+      throw new ApiError(403, "You do not have permission to access this resource");
     }
 
     next();
   });
+
+export const isAdmin = authorizeRoles("admin");
+export const isManager = authorizeRoles("manager");
+export const isCustomer = authorizeRoles("customer");

@@ -13,18 +13,36 @@ declare module "express-serve-static-core" {
 
 export const authenticate = asyncHandler(
   async (req: Request, _res: Response, next: NextFunction) => {
-    const headerToken = req.headers.authorization?.replace("Bearer ", "");
-    const token = req.cookies?.accessToken ?? headerToken;
+    const authorization = req.headers.authorization;
+
+    const bearerToken =
+      authorization?.startsWith("Bearer ")
+        ? authorization.slice(7)
+        : undefined;
+
+    const token = req.cookies?.accessToken || bearerToken;
 
     if (!token) {
       throw new ApiError(401, "Authentication required");
     }
 
+    let decoded: string | jwt.JwtPayload;
+
     try {
-      req.user = jwt.verify(token, env.JWT_SECRET) as jwt.JwtPayload;
+      decoded = jwt.verify(token, env.JWT_SECRET);
     } catch {
       throw new ApiError(401, "Invalid or expired token");
     }
+
+    if (
+      typeof decoded === "string" ||
+      typeof decoded.id !== "string" ||
+      typeof decoded.role !== "string"
+    ) {
+      throw new ApiError(401, "Invalid authentication token");
+    }
+
+    req.user = decoded;
 
     next();
   },
