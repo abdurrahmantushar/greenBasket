@@ -1,7 +1,18 @@
+
 import mongoose from "mongoose";
 
 import { ApiError } from "../../utils/ApiError.js";
 import { User } from "./user.model.js";
+import { Store } from "../stores/store.model.js";
+
+type UserRole = "admin" | "manager" | "customer";
+
+interface UserFilters {
+  search?: string;
+  role?: UserRole;
+  page?: number;
+  limit?: number;
+}
 
 export const userService = {
   async getProfile(userId: string) {
@@ -9,9 +20,7 @@ export const userService = {
       throw new ApiError(400, "Invalid user ID");
     }
 
-    const user = await User.findById(userId).select(
-      "-password -__v",
-    );
+    const user = await User.findById(userId).select("-password -__v");
 
     if (!user) {
       throw new ApiError(404, "User not found");
@@ -52,9 +61,127 @@ export const userService = {
       userId,
       { $set: updateData },
       {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       },
+    ).select("-password -__v");
+
+    if (!user) {
+      throw new ApiError(404, "User not found");
+    }
+
+    return user;
+  },
+
+  async getManagers() {
+    const managers = await User.find({ role: "manager" })
+      .select("-password -__v")
+      .sort({ name: 1 })
+      .lean();
+
+    if (managers.length === 0) return [];
+
+    const managerIds = managers.map((manager) => manager._id);
+
+    const stores = await Store.find({
+      managerId: { $in: managerIds },
+    })
+      .select("name slug logo address phone approvalStatus isActive managerId")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const storeMap = new Map<string, (typeof stores)[number]>();
+
+    for (const store of stores) {
+      const managerId = store.managerId?.toString();
+
+      if (managerId && !storeMap.has(managerId)) {
+        storeMap.set(managerId, store);
+      }
+    }
+
+    return managers.map((manager) => ({
+      ...manager,
+      assignedStore: storeMap.get(manager._id.toString()) || null,
+    }));
+  },
+
+  async getAllUsers(filters: UserFilters = {}) {
+    const page = Math.max(1, filters.page || 1);
+    const limit = Math.min(100, Math.max(1, filters.limit || 10));
+    const skip = (page - 1) * limit;
+
+    const query: Record<string, unknown> = {};
+
+    if (filters.role) {
+      query.role = filters.role;
+    }
+
+    if (filters.search?.trim()) {
+      const search = filters.search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      query.$or = [
+        { name: { $regex: search, $options: "i" } },
+        { email: { $regex: search, $options: "i" } },
+      ];
+    }
+
+    const [users, total] = await Promise.all([
+      User.find(query)
+        .select("-password -__v")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+
+      User.countDocuments(query),
+    ]);
+
+    return {
+      users,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  },
+
+  async updateUserRole(
+    userId: string,
+    role: UserRole,
+    adminId: string,
+  ) {
+    if (
+      !mongoose.isValidObjectId(userId) ||
+      !mongoose.isValidObjectId(adminId)
+    ) {
+      throw new ApiError(400, "Invalid user ID");
+    }
+
+    if (!["admin", "manager", "customer"].includes(role)) {
+      throw new ApiError(400, "Invalid user role");
+    }
+
+    if (userId === adminId) {
+      throw new ApiError(400, "You cannot change your own role");
+    }
+    const existingUser = await User.findById(userId).select("_id name email role");
+
+    console.log({
+      requestedId: userId,
+      collection: User.collection.name,
+      database: User.db.name,
+      existingUser,
+    });
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { $set: { role } },
+      {
+        returnDocument: "after",
+        runValidators: true,
+      }
     ).select("-password -__v");
 
     if (!user) {

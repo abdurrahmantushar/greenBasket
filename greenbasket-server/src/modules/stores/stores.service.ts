@@ -219,45 +219,61 @@ export const storeService = {
     return store;
   },
 
-  async assignManager(storeId: string, managerId: string) {
-    if (
-      !mongoose.isValidObjectId(storeId) ||
-      !mongoose.isValidObjectId(managerId)
-    ) {
-      throw new ApiError(400, "Invalid store or manager ID");
-    }
 
-    const [store, manager] = await Promise.all([
-      Store.findById(storeId),
-      User.findById(managerId),
-    ]);
+async assignManager(storeId: string, managerId: string) {
+  if (
+    !mongoose.isValidObjectId(storeId) ||
+    !mongoose.isValidObjectId(managerId)
+  ) {
+    throw new ApiError(400, "Invalid store or manager ID");
+  }
 
-    if (!store) {
-      throw new ApiError(404, "Store not found");
-    }
+  const [store, manager] = await Promise.all([
+    Store.findById(storeId),
+    User.findById(managerId),
+  ]);
 
-    if (!manager || manager.role !== "manager") {
-      throw new ApiError(404, "Store manager not found");
-    }
+  if (!store) {
+    throw new ApiError(404, "Store not found");
+  }
 
-    const existingAssignment = await Store.findOne({
-      managerId: new mongoose.Types.ObjectId(managerId),
-      _id: { $ne: storeId },
-      approvalStatus: "approved",
-      isActive: true,
-    });
+  if (!manager || manager.role !== "manager") {
+    throw new ApiError(404, "Store manager not found");
+  }
 
-    if (existingAssignment) {
-      throw new ApiError(
-        409,
-        "This manager is already assigned to another active store",
-      );
-    }
+  if (
+    store.approvalStatus !== "approved" ||
+    !store.isActive
+  ) {
+    throw new ApiError(
+      400,
+      "Only approved and active stores can be assigned",
+    );
+  }
 
-    store.managerId = new mongoose.Types.ObjectId(managerId);
-
-    await store.save();
-
+  if (store.managerId?.toString() === managerId) {
     return store.populate("managerId", "name email image role");
-  },
+  }
+
+  const existingAssignment = await Store.findOne({
+    managerId: new mongoose.Types.ObjectId(managerId),
+    approvalStatus: "approved",
+    isActive: true,
+    _id: { $ne: store._id },
+  });
+
+  if (existingAssignment) {
+    throw new ApiError(
+      409,
+      "This manager is already assigned to another active store",
+    );
+  }
+
+  store.managerId = new mongoose.Types.ObjectId(managerId);
+
+  await store.save();
+
+  return store.populate("managerId", "name email image role");
+},
+
 };
