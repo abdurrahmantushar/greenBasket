@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 import { ApiError } from "../../utils/ApiError.js";
@@ -30,8 +31,18 @@ const checkStoreAccess = async (
 
   const store = await Store.findById(storeId);
 
-  if (!store || !store.isActive) {
-    throw new ApiError(404, "Active store not found");
+  if (!store) {
+    throw new ApiError(404, "Store not found");
+  }
+
+  if (
+    store.approvalStatus !== "approved" ||
+    !store.isActive
+  ) {
+    throw new ApiError(
+      403,
+      "Store must be approved and active to manage products",
+    );
   }
 
   if (
@@ -53,6 +64,10 @@ export const productService = {
     user: ProductUser,
   ) {
     await checkStoreAccess(data.storeId, user);
+
+    if (!mongoose.isValidObjectId(data.categoryId)) {
+      throw new ApiError(400, "Invalid category ID");
+    }
 
     const existingProduct = await Product.findOne({
       slug: data.slug,
@@ -84,16 +99,26 @@ export const productService = {
     const currentPage = Math.max(1, page);
     const perPage = Math.min(50, Math.max(1, limit));
 
+    const activeStores = await Store.find({
+      approvalStatus: "approved",
+      isActive: true,
+    }).select("_id");
+
+    const activeStoreIds = activeStores.map((store) => store._id);
+
     const query = {
       isAvailable: true,
+      storeId: {
+        $in: activeStoreIds,
+        ...(storeId && mongoose.isValidObjectId(storeId)
+          ? { $eq: new mongoose.Types.ObjectId(storeId) }
+          : {}),
+      },
       ...(search?.trim()
         ? { $text: { $search: search.trim() } }
         : {}),
       ...(categoryId && mongoose.isValidObjectId(categoryId)
         ? { categoryId: new mongoose.Types.ObjectId(categoryId) }
-        : {}),
-      ...(storeId && mongoose.isValidObjectId(storeId)
-        ? { storeId: new mongoose.Types.ObjectId(storeId) }
         : {}),
       ...(minPrice !== undefined || maxPrice !== undefined
         ? {
@@ -140,9 +165,17 @@ export const productService = {
       throw new ApiError(400, "Invalid product ID");
     }
 
+    const activeStores = await Store.find({
+      approvalStatus: "approved",
+      isActive: true,
+    }).select("_id");
+
+    const activeStoreIds = activeStores.map((store) => store._id);
+
     const product = await Product.findOne({
       _id: productId,
       isAvailable: true,
+      storeId: { $in: activeStoreIds },
     })
       .populate("categoryId")
       .populate("storeId", "name slug address");
@@ -175,7 +208,10 @@ export const productService = {
 
     if (typeof updateData.storeId === "string") {
       await checkStoreAccess(updateData.storeId, user);
-      updateData.storeId = new mongoose.Types.ObjectId(updateData.storeId);
+
+      updateData.storeId = new mongoose.Types.ObjectId(
+        updateData.storeId,
+      );
     }
 
     if (typeof updateData.categoryId === "string") {
