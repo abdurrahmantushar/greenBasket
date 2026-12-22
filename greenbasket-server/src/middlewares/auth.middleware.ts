@@ -1,3 +1,4 @@
+
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 
@@ -15,12 +16,11 @@ export const authenticate = asyncHandler(
   async (req: Request, _res: Response, next: NextFunction) => {
     const authorization = req.headers.authorization;
 
-    const bearerToken =
-      authorization?.startsWith("Bearer ")
-        ? authorization.slice(7)
-        : undefined;
+    const bearerToken = authorization?.startsWith("Bearer ")
+      ? authorization.slice(7).trim()
+      : undefined;
 
-    const token = req.cookies?.accessToken || bearerToken;
+    const token = bearerToken || req.cookies?.accessToken;
 
     if (!token) {
       throw new ApiError(401, "Authentication required");
@@ -29,7 +29,9 @@ export const authenticate = asyncHandler(
     let decoded: string | jwt.JwtPayload;
 
     try {
-      decoded = jwt.verify(token, env.JWT_SECRET);
+      decoded = jwt.verify(token, env.JWT_SECRET, {
+        algorithms: ["HS256"],
+      });
     } catch {
       throw new ApiError(401, "Invalid or expired token");
     }

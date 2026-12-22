@@ -1,4 +1,11 @@
+
 import mongoose, { Schema } from "mongoose";
+
+export type StoreApprovalStatus =
+    | "pending"
+    | "approved"
+    | "rejected"
+    | "suspended";
 
 export interface IStore {
     name: string;
@@ -8,7 +15,9 @@ export interface IStore {
     address: string;
     phone: string;
     email?: string;
-    managerId?: mongoose.Types.ObjectId;
+    managerId?: mongoose.Types.ObjectId | null;
+    approvalStatus: StoreApprovalStatus;
+    rejectionReason?: string;
     isActive: boolean;
 }
 
@@ -53,15 +62,28 @@ const storeSchema = new Schema<IStore>(
             ref: "User",
             default: null,
         },
+        approvalStatus: {
+            type: String,
+            enum: ["pending", "approved", "rejected", "suspended"],
+            default: "pending",
+        },
+        rejectionReason: {
+            type: String,
+            trim: true,
+            default: "",
+        },
         isActive: {
             type: Boolean,
-            default: true,
+            default: false,
         },
     },
     {
         timestamps: true,
     },
 );
+
+storeSchema.index({ managerId: 1, approvalStatus: 1 });
+storeSchema.index({ approvalStatus: 1, isActive: 1 });
 
 export const Store =
     mongoose.models.Store || mongoose.model<IStore>("Store", storeSchema);

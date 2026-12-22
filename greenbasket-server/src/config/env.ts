@@ -5,7 +5,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   CLIENT_URL: z.string().url().default("http://localhost:3000"),
   MONGODB_URI: z.string().min(1).default("mongodb://127.0.0.1:27017/greenbasket"),
-  JWT_SECRET: z.string().min(1).default("replace-with-a-long-random-secret"),
+  JWT_SECRET: z.string().min(32),
   JWT_EXPIRES_IN: z.string().min(1).default("7d"),
   CLOUDINARY_CLOUD_NAME: z.string().optional().default(""),
   CLOUDINARY_API_KEY: z.string().optional().default(""),
