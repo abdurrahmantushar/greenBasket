@@ -29,16 +29,30 @@ export const auth = betterAuth({
     minPasswordLength: 8,
   },
 
-  user: {
-    additionalFields: {
-      role: {
-        type: "string",
-        required: false,
-        defaultValue: "customer",
-        input: false,
-      },
+
+user: {
+  additionalFields: {
+    role: {
+      type: ["customer", "manager", "admin"],
+      required: false,
+      defaultValue: "customer",
+      input: false,
+    },
+    requestedRole: {
+      type: ["customer", "manager"],
+      required: false,
+      defaultValue: "customer",
+      input: true,
+    },
+    managerStatus: {
+      type: ["not_applicable", "pending", "approved", "rejected"],
+      required: false,
+      defaultValue: "not_applicable",
+      input: false,
     },
   },
+},
+
 
   trustedOrigins: [
     "http://localhost:3000",

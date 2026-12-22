@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -18,10 +18,20 @@ import {
   ShoppingBasket,
   ShieldCheck,
   Truck,
+  User,
+  Store,
+  CheckCircle2,
+  Camera,
+  Upload,
+  Trash2,
 } from "lucide-react";
-import { authClient } from "@/lib/client";
+import { authClient } from "@/lib/auth-client";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const maxProfileImageSize = 5 * 1024 * 1024;
+const allowedProfileImageTypes = ["image/jpeg", "image/png", "image/webp"];
+
+type AccountRole = "customer" | "manager";
 
 function friendlyAuthError(code?: string, message?: string) {
   switch (code) {
@@ -43,15 +53,55 @@ function friendlyAuthError(code?: string, message?: string) {
 
 export default function RegisterPage() {
   const router = useRouter();
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [selectedRole, setSelectedRole] = useState<AccountRole>("customer");
+  const [profileImage, setProfileImage] = useState<File | null>(null);
+  const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (profileImageUrl) URL.revokeObjectURL(profileImageUrl);
+    };
+  }, [profileImageUrl]);
+
+  const clearProfileImage = () => {
+    setProfileImage(null);
+    setProfileImageUrl(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleProfileImageChange = (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!allowedProfileImageTypes.includes(file.type)) {
+      toast.error("Please choose a JPG, JPEG, PNG or WEBP image.");
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > maxProfileImageSize) {
+      toast.error("Profile picture must be 5 MB or smaller.");
+      event.target.value = "";
+      return;
+    }
+
+    setProfileImage(file);
+    setProfileImageUrl(URL.createObjectURL(file));
+  };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting) return;
 
     const formData = new FormData(event.currentTarget);
+
     const name = String(formData.get("name") ?? "").trim();
     const email = String(formData.get("email") ?? "").trim();
     const phone = String(formData.get("phone") ?? "").trim();
@@ -79,19 +129,32 @@ export default function RegisterPage() {
     }
 
     setSubmitting(true);
+
     try {
-      const { error } = await authClient.signUp.email({
+      const signUpPayload = {
         name,
         email,
         password,
-      });
+        requestedRole: selectedRole,
+      };
+
+      const { error } = await authClient.signUp.email(
+        signUpPayload as Parameters<typeof authClient.signUp.email>[0] & {
+          requestedRole: AccountRole;
+        }
+      );
 
       if (error) {
         toast.error(friendlyAuthError(error.code, error.message));
         return;
       }
 
-      toast.success("Account created successfully. Please sign in.");
+      toast.success(
+        selectedRole === "manager"
+          ? "Application submitted successfully. Please wait for admin approval."
+          : "Account created successfully. Please sign in."
+      );
+
       router.push("/login");
       router.refresh();
     } catch {
@@ -191,6 +254,159 @@ export default function RegisterPage() {
             </div>
 
             <form className="space-y-4" onSubmit={handleSubmit}>
+              <div>
+                <label className="mb-2 block text-sm font-bold text-gray-700">
+                  Account Type
+                </label>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRole("customer")}
+                    className={`relative flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                      selectedRole === "customer"
+                        ? "border-[#16852B] bg-[#F0F8ED] ring-2 ring-[#16852B]/10"
+                        : "border-gray-200 bg-[#FAFCF9] hover:border-green-300"
+                    }`}
+                  >
+                    <div className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
+                      selectedRole === "customer"
+                        ? "bg-[#16852B] text-white"
+                        : "bg-gray-100 text-gray-500"
+                    }`}>
+                      <User size={20} />
+                    </div>
+
+                    <div>
+                      <p className="text-sm font-bold text-gray-800">
+                        Customer
+                      </p>
+                      <p className="text-[11px] text-gray-500">
+                        Shop groceries
+                      </p>
+                    </div>
+
+                    {selectedRole === "customer" && (
+                      <CheckCircle2
+                        size={17}
+                        className="absolute right-2 top-2 text-[#16852B]"
+                      />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRole("manager")}
+                    className={`relative flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                      selectedRole === "manager"
+                        ? "border-[#16852B] bg-[#F0F8ED] ring-2 ring-[#16852B]/10"
+                        : "border-gray-200 bg-[#FAFCF9] hover:border-green-300"
+                    }`}
+                  >
+                    <div className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
+                      selectedRole === "manager"
+                        ? "bg-[#16852B] text-white"
+                        : "bg-gray-100 text-gray-500"
+                    }`}>
+                      <Store size={20} />
+                    </div>
+
+                    <div>
+                      <p className="text-sm font-bold text-gray-800">
+                        Manager
+                      </p>
+                      <p className="text-[11px] text-gray-500">
+                        Manage a store
+                      </p>
+                    </div>
+
+                    {selectedRole === "manager" && (
+                      <CheckCircle2
+                        size={17}
+                        className="absolute right-2 top-2 text-[#16852B]"
+                      />
+                    )}
+                  </button>
+                </div>
+
+                {selectedRole === "manager" && (
+                  <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-700">
+                    Store Manager accounts require admin approval before
+                    accessing manager features.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-bold text-gray-700">
+                  Profile Picture{" "}
+                  <span className="font-normal text-gray-400">(optional)</span>
+                </label>
+
+                <div className="flex flex-wrap items-center gap-4 rounded-xl border border-gray-200 bg-[#FAFCF9] p-4">
+                  <input
+                    ref={fileInputRef}
+                    id="profileImage"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleProfileImageChange}
+                    aria-label="Choose profile picture"
+                    className="hidden"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-label={
+                      profileImageUrl
+                        ? "Change profile picture"
+                        : "Upload profile picture"
+                    }
+                    className="relative flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-[#16852B]/40 bg-[#EAF6E8] text-[#16852B] transition hover:border-[#16852B] hover:bg-[#E1F3D9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16852B]"
+                  >
+                    {profileImageUrl ? (
+                      <Image
+                        src={profileImageUrl}
+                        alt="Selected profile preview"
+                        fill
+                        unoptimized
+                        sizes="80px"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <Camera size={26} />
+                    )}
+
+                    <span className="absolute bottom-0 right-0 flex size-7 items-center justify-center rounded-full bg-[#16852B] text-white shadow-sm">
+                      <Upload size={14} />
+                    </span>
+                  </button>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#202820]">
+                      {profileImage ? profileImage.name : "Upload a photo"}
+                    </p>
+
+                    <p className="mt-1 text-xs leading-5 text-gray-500">
+                      {profileImage
+                        ? "Preview only — image upload will be enabled later."
+                        : "JPG, JPEG, PNG or WEBP · Max 5 MB"}
+                    </p>
+
+                    {profileImage && (
+                      <button
+                        type="button"
+                        onClick={clearProfileImage}
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#E62E20] transition hover:underline"
+                      >
+                        <Trash2 size={13} />
+                        Remove photo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <label
                   htmlFor="name"
@@ -336,8 +552,11 @@ export default function RegisterPage() {
                 />
                 <span className="text-xs leading-5 text-gray-500">
                   I agree to the{" "}
-                  <Link href="/" className="font-semibold text-[#16852B] hover:underline">
-                    Terms &amp; Conditions
+                  <Link
+                    href="/"
+                    className="font-semibold text-[#16852B] hover:underline"
+                  >
+                    Terms & Conditions
                   </Link>{" "}
                   and{" "}
                   <Link

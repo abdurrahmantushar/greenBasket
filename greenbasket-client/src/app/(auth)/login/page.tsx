@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   Truck,
 } from "lucide-react";
-import { authClient } from "@/lib/client";
+import { authClient } from "@/lib/auth-client";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
