@@ -4,13 +4,13 @@ import { authRoutes } from "../modules/auth/auth.routes.js";
 import { cartRoutes } from "../modules/cart/cart.routes.js";
 import { chatbotRoutes } from "../modules/chatbot/chatbot.routes.js";
 import { dashboardRoutes } from "../modules/dashboard/dashboard.routes.js";
-import { ordersRoutes } from "../modules/orders/orders.routes.js";
 import { paymentsRoutes } from "../modules/payments/payments.routes.js";
 import { transactionsRoutes } from "../modules/transactions/transactions.routes.js";
 import { userRoutes } from "../modules/users/users.routes.js";
 import { categoryRoutes } from "../modules/categories/categories.routes.js";
 import { storeRoutes } from "../modules/stores/stores.routes.js";
 import { productRoutes } from "../modules/products/products.routes.js";
+import { orderRoutes } from "../modules/orders/orders.routes.js";
 export const routes = Router();
 
 routes.get("/health", (_req, res) => {
@@ -34,7 +34,7 @@ routes.use("/stores", storeRoutes);
 routes.use("/products", productRoutes);
 routes.use("/categories", categoryRoutes);
 routes.use("/cart", cartRoutes);
-routes.use("/orders", ordersRoutes);
+routes.use("/orders", orderRoutes);
 routes.use("/payments", paymentsRoutes);
 routes.use("/transactions", transactionsRoutes);
 routes.use("/dashboard", dashboardRoutes);
