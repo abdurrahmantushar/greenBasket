@@ -2,8 +2,10 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import { toast } from "sonner";
 import {
   Eye,
   EyeOff,
@@ -15,11 +17,84 @@ import {
   ShieldCheck,
   Truck,
 } from "lucide-react";
+import { authClient } from "@/lib/client";
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function getRole(user: unknown) {
+  if (user && typeof user === "object" && "role" in user && typeof user.role === "string") {
+    return user.role;
+  }
+  return "customer";
+}
+
+function dashboardForRole(role: string) {
+  if (role === "admin") return "/admin";
+  if (role === "manager" || role === "store_manager" || role === "store-manager") return "/manager";
+  return "/customer";
+}
+
+function friendlyAuthError(code?: string, message?: string) {
+  switch (code) {
+    case "INVALID_CREDENTIALS":
+    case "INVALID_EMAIL_OR_PASSWORD":
+    case "USER_NOT_FOUND":
+      return "Invalid email or password. Please try again.";
+    case "EMAIL_NOT_VERIFIED":
+      return "Please verify your email address before signing in.";
+    case "TOO_MANY_REQUESTS":
+      return "Too many attempts. Please wait a moment and try again.";
+    default:
+      return message || "Unable to sign in. Please try again.";
+  }
+}
 
 export default function LoginPage() {
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
-  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting) return;
+
+    const formData = new FormData(event.currentTarget);
+    const email = String(formData.get("email") ?? "").trim();
+    const password = String(formData.get("password") ?? "");
+
+    if (!email || !password) {
+      toast.error("Please enter your email and password.");
+      return;
+    }
+
+    if (!emailPattern.test(email)) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { data, error } = await authClient.signIn.email({
+        email,
+        password,
+        rememberMe,
+      });
+
+      if (error || !data) {
+        toast.error(friendlyAuthError(error?.code, error?.message));
+        return;
+      }
+
+      toast.success("Signed in successfully. Welcome back!");
+      router.push(dashboardForRole(getRole(data.user)));
+      router.refresh();
+    } catch {
+      toast.error("Network error. Please check your connection and try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-[#F7FAF5] px-4 py-8 sm:px-6 lg:py-12">
@@ -110,13 +185,7 @@ export default function LoginPage() {
               </p>
             </div>
 
-            <form
-              className="space-y-5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setMessage("Sign-in is not connected yet. This demo currently has no backend authentication.");
-              }}
-            >
+            <form className="space-y-5" onSubmit={handleSubmit}>
               <div>
                 <label
                   htmlFor="email"
@@ -129,6 +198,7 @@ export default function LoginPage() {
                   <Mail size={19} className="text-gray-400" />
                   <input
                     id="email"
+                    name="email"
                     type="email"
                     placeholder="Enter your email address"
                     autoComplete="email"
@@ -160,6 +230,7 @@ export default function LoginPage() {
 
                   <input
                     id="password"
+                    name="password"
                     type={showPassword ? "text" : "password"}
                     placeholder="Enter your password"
                     autoComplete="current-password"
@@ -194,17 +265,13 @@ export default function LoginPage() {
                 </span>
               </label>
 
-              {message && (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">
-                  {message}
-                </p>
-              )}
-
               <button
                 type="submit"
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16852B] text-sm font-bold text-white shadow-lg shadow-green-900/10 transition hover:bg-[#116B22] hover:shadow-green-900/20"
+                disabled={submitting}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16852B] text-sm font-bold text-white shadow-lg shadow-green-900/10 transition hover:bg-[#116B22] hover:shadow-green-900/20 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Sign In <ArrowRight size={18} />
+                {submitting ? "Signing In..." : "Sign In"}
+                <ArrowRight size={18} />
               </button>
             </form>
 

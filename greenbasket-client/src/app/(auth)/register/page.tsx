@@ -2,8 +2,10 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import { toast } from "sonner";
 import {
   Eye,
   EyeOff,
@@ -17,11 +19,87 @@ import {
   ShieldCheck,
   Truck,
 } from "lucide-react";
+import { authClient } from "@/lib/client";
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function friendlyAuthError(code?: string, message?: string) {
+  switch (code) {
+    case "USER_ALREADY_EXISTS":
+    case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
+    case "EMAIL_ALREADY_EXISTS":
+      return "An account with this email already exists. Please sign in instead.";
+    case "WEAK_PASSWORD":
+    case "PASSWORD_TOO_SHORT":
+      return "Password must be at least 8 characters long.";
+    case "INVALID_EMAIL":
+      return "Please enter a valid email address.";
+    case "TOO_MANY_REQUESTS":
+      return "Too many attempts. Please wait a moment and try again.";
+    default:
+      return message || "Unable to create your account. Please try again.";
+  }
+}
 
 export default function RegisterPage() {
+  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting) return;
+
+    const formData = new FormData(event.currentTarget);
+    const name = String(formData.get("name") ?? "").trim();
+    const email = String(formData.get("email") ?? "").trim();
+    const phone = String(formData.get("phone") ?? "").trim();
+    const password = String(formData.get("password") ?? "");
+    const confirmPassword = String(formData.get("confirmPassword") ?? "");
+
+    if (!name || !email || !phone || !password || !confirmPassword) {
+      toast.error("Please fill in all required fields.");
+      return;
+    }
+
+    if (!emailPattern.test(email)) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+
+    if (password.length < 8) {
+      toast.error("Password must be at least 8 characters long.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      toast.error("Passwords do not match. Please try again.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const { error } = await authClient.signUp.email({
+        name,
+        email,
+        password,
+      });
+
+      if (error) {
+        toast.error(friendlyAuthError(error.code, error.message));
+        return;
+      }
+
+      toast.success("Account created successfully. Please sign in.");
+      router.push("/login");
+      router.refresh();
+    } catch {
+      toast.error("Network error. Please check your connection and try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-[#F7FAF5] px-4 py-8 sm:px-6 lg:py-12">
@@ -112,13 +190,7 @@ export default function RegisterPage() {
               </p>
             </div>
 
-            <form
-              className="space-y-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setMessage("Account creation is not connected yet. This demo currently has no backend authentication.");
-              }}
-            >
+            <form className="space-y-4" onSubmit={handleSubmit}>
               <div>
                 <label
                   htmlFor="name"
@@ -131,6 +203,7 @@ export default function RegisterPage() {
                   <UserRound size={19} className="shrink-0 text-gray-400" />
                   <input
                     id="name"
+                    name="name"
                     type="text"
                     placeholder="Enter your full name"
                     autoComplete="name"
@@ -152,6 +225,7 @@ export default function RegisterPage() {
                   <Mail size={19} className="shrink-0 text-gray-400" />
                   <input
                     id="email"
+                    name="email"
                     type="email"
                     placeholder="Enter your email address"
                     autoComplete="email"
@@ -173,6 +247,7 @@ export default function RegisterPage() {
                   <Phone size={19} className="shrink-0 text-gray-400" />
                   <input
                     id="phone"
+                    name="phone"
                     type="tel"
                     placeholder="Enter your phone number"
                     autoComplete="tel"
@@ -195,6 +270,7 @@ export default function RegisterPage() {
 
                   <input
                     id="password"
+                    name="password"
                     type={showPassword ? "text" : "password"}
                     placeholder="Create a strong password"
                     autoComplete="new-password"
@@ -227,6 +303,7 @@ export default function RegisterPage() {
 
                   <input
                     id="confirmPassword"
+                    name="confirmPassword"
                     type={showConfirmPassword ? "text" : "password"}
                     placeholder="Confirm your password"
                     autoComplete="new-password"
@@ -273,17 +350,13 @@ export default function RegisterPage() {
                 </span>
               </label>
 
-              {message && (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">
-                  {message}
-                </p>
-              )}
-
               <button
                 type="submit"
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16852B] text-sm font-bold text-white shadow-lg shadow-green-900/10 transition hover:bg-[#116B22] hover:shadow-green-900/20"
+                disabled={submitting}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16852B] text-sm font-bold text-white shadow-lg shadow-green-900/10 transition hover:bg-[#116B22] hover:shadow-green-900/20 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Create Account <ArrowRight size={18} />
+                {submitting ? "Creating Account..." : "Create Account"}
+                <ArrowRight size={18} />
               </button>
             </form>
 

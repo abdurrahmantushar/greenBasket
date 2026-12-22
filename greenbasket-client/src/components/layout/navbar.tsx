@@ -16,6 +16,8 @@ import {
   Leaf,
 } from "lucide-react";
 import Image from "next/image";
+import CartDrawer from "@/components/cart/cart-drawer";
+import { useCart } from "@/components/cart/cart-context";
 
 const navLinks = [
   { name: "Home", href: "/" },
@@ -40,6 +42,8 @@ const categories = [
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const { itemCount } = useCart();
 
   return (
     <header className="sticky top-0 z-50 w-full bg-white shadow-sm">
@@ -145,16 +149,18 @@ export default function Navbar() {
               <span className="text-sm font-medium">Wishlist</span>
             </Link>
 
-            <Link
-              href="/customer/cart"
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              aria-label="Open cart"
               className="relative flex flex-col items-center gap-1.5 text-gray-700 transition hover:text-green-700"
             >
               <ShoppingCart size={24} />
               <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-green-700 px-1 text-[11px] text-white">
-                0
+                {itemCount}
               </span>
               <span className="text-sm font-medium">Cart</span>
-            </Link>
+            </button>
 
             <Link
               href="/login"
@@ -276,14 +282,17 @@ export default function Navbar() {
                 Wishlist
               </Link>
 
-              <Link
-                href="/customer/cart"
-                onClick={() => setMobileMenuOpen(false)}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setCartOpen(true);
+                }}
                 className="flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm font-medium text-green-800"
               >
                 <ShoppingCart size={18} />
                 Cart
-              </Link>
+              </button>
 
               <Link
                 href="/login"
@@ -306,6 +315,7 @@ export default function Navbar() {
           </div>
         )}
       </div>
+      <CartDrawer open={cartOpen} onClose={() => setCartOpen(false)} />
     </header>
   );
 }
