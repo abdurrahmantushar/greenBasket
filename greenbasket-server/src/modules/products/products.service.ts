@@ -17,6 +17,7 @@ export interface ProductFilters {
   limit?: number;
   sort?: "newest" | "oldest" | "priceLow" | "priceHigh" | "name";
   isFeatured?: boolean;
+  discountOnly?: boolean;
 }
 
 interface ProductUser {
@@ -146,6 +147,7 @@ export const productService = {
       minPrice,
       maxPrice,
       isFeatured,
+      discountOnly,
       page = 1,
       limit = 12,
       sort = "newest",
@@ -164,29 +166,31 @@ export const productService = {
     const query = {
       isAvailable: true,
       ...(isFeatured !== undefined ? { isFeatured } : {}),
-      storeId: {
-        $in: activeStoreIds,
-        ...(storeId && mongoose.isValidObjectId(storeId)
-          ? { $eq: new mongoose.Types.ObjectId(storeId) }
+        ...(discountOnly ? { discount: { $gt: 0 } } : {}),
+        ...(isFeatured !== undefined ? { isFeatured } : {}),
+        storeId: {
+          $in: activeStoreIds,
+          ...(storeId && mongoose.isValidObjectId(storeId)
+            ? { $eq: new mongoose.Types.ObjectId(storeId) }
+            : {}),
+        },
+        ...(search?.trim()
+          ? { $text: { $search: search.trim() } }
           : {}),
-      },
-      ...(search?.trim()
-        ? { $text: { $search: search.trim() } }
-        : {}),
-      ...(categoryId && mongoose.isValidObjectId(categoryId)
-        ? { categoryId: new mongoose.Types.ObjectId(categoryId) }
-        : {}),
-      ...(minPrice !== undefined || maxPrice !== undefined
-        ? {
+        ...(categoryId && mongoose.isValidObjectId(categoryId)
+          ? { categoryId: new mongoose.Types.ObjectId(categoryId) }
+          : {}),
+        ...(minPrice !== undefined || maxPrice !== undefined
+          ? {
             price: {
               ...(minPrice !== undefined ? { $gte: minPrice } : {}),
               ...(maxPrice !== undefined ? { $lte: maxPrice } : {}),
             },
           }
-        : {}),
-    };
+          : {}),
+      };
 
-    const sortOptions: Record<string, Record<string, 1 | -1>> = {
+      const sortOptions: Record<string, Record< string, 1 | -1 >> = {
       newest: { createdAt: -1 },
       oldest: { createdAt: 1 },
       priceLow: { price: 1 },

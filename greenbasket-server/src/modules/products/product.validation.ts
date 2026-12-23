@@ -63,6 +63,7 @@ const positiveIntegerQuery = z
   .regex(/^[1-9]\d*$/)
   .transform(Number);
 
+
 export const productQuerySchema = z.object({
   query: z
     .object({
@@ -76,6 +77,8 @@ export const productQuerySchema = z.object({
       sort: z
         .enum(["newest", "oldest", "priceLow", "priceHigh", "name"])
         .optional(),
+      discountOnly: booleanField.optional(),
+      isFeatured: booleanField.optional(),
     })
     .refine(
       (data) =>
@@ -93,3 +96,4 @@ export const productQuerySchema = z.object({
       },
     ),
 });
+

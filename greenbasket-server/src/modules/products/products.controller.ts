@@ -60,10 +60,10 @@ export const productController = {
 
     const sort: ProductSort | undefined =
       sortValue === "newest" ||
-      sortValue === "oldest" ||
-      sortValue === "priceLow" ||
-      sortValue === "priceHigh" ||
-      sortValue === "name"
+        sortValue === "oldest" ||
+        sortValue === "priceLow" ||
+        sortValue === "priceHigh" ||
+        sortValue === "name"
         ? sortValue
         : undefined;
 
@@ -72,7 +72,6 @@ export const productController = {
         typeof req.query.search === "string"
           ? req.query.search
           : undefined,
-
       categoryId:
         typeof req.query.categoryId === "string"
           ? req.query.categoryId
@@ -111,6 +110,8 @@ export const productController = {
           : req.query.isFeatured === "false"
             ? false
             : undefined,
+      discountOnly: req.query.discountOnly === "true",
+
     };
 
     const result = await productService.getAllProducts(filters);
