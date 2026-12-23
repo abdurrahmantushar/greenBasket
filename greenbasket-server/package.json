@@ -6,7 +6,7 @@
   "main": "dist/server.js",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": "22.x"
   },
   "scripts": {
     "dev": "nodemon --exec tsx src/server.ts",
