@@ -3,7 +3,6 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
-import { default as helmet } from "helmet";
 import { env } from "./config/env.js";
 import {
   errorHandler,
@@ -13,7 +12,14 @@ import { routes } from "./routes/index.js";
 
 const app = express();
 
-app.use(helmet());
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-site");
+  next();
+});
+
 app.use(
   cors({
     origin: env.CLIENT_URL,
