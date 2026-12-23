@@ -27,6 +27,8 @@ import {
   type StatItem,
 } from "@/components/dashboard/dashboard-shared";
 
+
+
 const stats: StatItem[] = [
   {
     title: "Total Orders",
@@ -88,7 +90,15 @@ const orders = [
   },
 ];
 
-const orderOverview = [
+type OrderOverviewItem = {
+  title: string;
+  description: string;
+  value: string;
+  icon: typeof Package;
+  tone: "amber" | "blue" | "green";
+};
+
+const orderOverview: OrderOverviewItem[] = [
   {
     title: "Processing",
     description: "Your order is being prepared",
@@ -114,30 +124,31 @@ const orderOverview = [
 
 const quickActions = [
   {
-    title: "Browse Products",
-    description: "Explore fresh groceries",
-    href: "/shop",
-    icon: ShoppingBag,
-  },
-  {
-    title: "My Cart",
-    description: "Review your cart items",
-    href: "/customer/cart",
+    title: "Track Orders",
+    description: "Check the status of your orders",
+    href: "/customer/orders",
     icon: ShoppingCart,
   },
   {
-    title: "My Wishlist",
-    description: "View your saved products",
+    title: "Manage Account",
+    description: "Update your profile and settings",
+    href: "/customer/account",
+    icon: UserRound,
+  },
+  {
+    title: "Wishlist",
+    description: "View your saved items",
     href: "/customer/wishlist",
     icon: Heart,
   },
   {
-    title: "My Profile",
-    description: "Manage your account",
-    href: "/customer/profile",
-    icon: UserRound,
+    title: "Explore Shop",
+    description: "Discover fresh groceries",
+    href: "/shop",
+    icon: ShoppingBag,
   },
-];
+];  
+
 
 export default function CustomerDashboard() {
   const { data: session, isPending } = useSession();
@@ -272,12 +283,11 @@ export default function CustomerDashboard() {
             {orderOverview.map((item) => {
               const Icon = item.icon;
 
-              const iconStyles = {
+              const iconStyles: Record<OrderOverviewItem["tone"], string> = {
                 amber: "bg-amber-50 text-amber-600",
                 blue: "bg-blue-50 text-blue-600",
                 green: "bg-green-50 text-green-600",
               };
-
               return (
                 <div
                   key={item.title}

@@ -3,13 +3,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus,
   Search,
   Package,
-  Boxes,
   AlertTriangle,
   CheckCircle2,
   XCircle,
@@ -24,7 +22,6 @@ import {
   X,
   Loader2,
   ShoppingBag,
-  ArrowUpRight,
   SlidersHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -62,6 +59,7 @@ interface StoreData {
   _id: string;
   name: string;
   isActive: boolean;
+  approvalStatus: "pending" | "approved" | "rejected" | "suspended";
   managerId?: {
     _id: string;
   } | string | null;
@@ -90,7 +88,6 @@ const formatPrice = (price: number) =>
   `৳${Number(price || 0).toLocaleString("en-BD")}`;
 
 export default function ManagerProductsPage() {
-  const router = useRouter();
   const { data: session, isPending } = useSession();
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -130,26 +127,40 @@ export default function ManagerProductsPage() {
       }
 
       try {
-        const [storeResponse, categoryResult] = await Promise.all([
-          api.get("/stores"),
+        const [categoryResult, storeResponse] = await Promise.all([
           categoryService.getAllCategories(),
+          api.get("/stores/my-store").catch((error) => {
+            if (error.response?.status === 404) {
+              return null;
+            }
+
+            throw error;
+          }),
         ]);
 
-        const stores: StoreData[] = storeResponse.data.data || [];
+        setCategories(categoryResult);
 
-        const assignedStore = stores.find((item) => {
-          const managerId =
-            typeof item.managerId === "object" && item.managerId !== null
-              ? item.managerId._id
-              : item.managerId;
-
-          return managerId === userId && item.isActive;
-        });
+        const assignedStore: StoreData | null =
+          storeResponse?.data?.data || null;
 
         if (!assignedStore) {
           setStore(null);
           setProducts([]);
-          setCategories(categoryResult);
+          setPagination({
+            total: 0,
+            page: 1,
+            limit: PAGE_SIZE,
+            totalPages: 0,
+          });
+          return;
+        }
+
+        if (
+          assignedStore.approvalStatus !== "approved" ||
+          !assignedStore.isActive
+        ) {
+          setStore(null);
+          setProducts([]);
           setPagination({
             total: 0,
             page: 1,
@@ -160,7 +171,6 @@ export default function ManagerProductsPage() {
         }
 
         setStore(assignedStore);
-        setCategories(categoryResult);
 
         const productResponse = await api.get("/products", {
           params: {
@@ -184,6 +194,7 @@ export default function ManagerProductsPage() {
         );
       } catch (error) {
         console.error("Failed to load manager products:", error);
+
         toast.error(
           error instanceof Error
             ? error.message
@@ -329,11 +340,12 @@ export default function ManagerProductsPage() {
         <div className="max-w-md rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-sm">
           <Store className="mx-auto mb-4 h-12 w-12 text-amber-500" />
           <h2 className="text-xl font-bold text-gray-900">
-            No Store Assigned
+            No Active Store
           </h2>
           <p className="mt-2 text-sm leading-6 text-gray-500">
-            You need an active assigned store before managing products.
-            Please contact the administrator.
+            Your store must be approved and active before you can manage
+            products. Please check your store request status or contact
+            the administrator.
           </p>
           <Link
             href="/manager"

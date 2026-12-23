@@ -1,7 +1,13 @@
-
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -18,6 +24,8 @@ import {
   AlertCircle,
   X,
   Sparkles,
+  Upload,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/lib/auth-client";
@@ -33,11 +41,7 @@ interface StoreData {
   slug: string;
   address?: string;
   isActive: boolean;
-  managerId?: {
-    _id: string;
-    name?: string;
-    email?: string;
-  } | string | null;
+  approvalStatus: "pending" | "approved" | "rejected" | "suspended";
 }
 
 interface ProductForm {
@@ -49,7 +53,6 @@ interface ProductForm {
   discount: string;
   stock: string;
   unit: string;
-  images: string;
   isFeatured: boolean;
   isAvailable: boolean;
 }
@@ -63,10 +66,12 @@ const initialForm: ProductForm = {
   discount: "0",
   stock: "",
   unit: "kg",
-  images: "",
   isFeatured: false,
   isAvailable: true,
 };
+
+const MAX_IMAGES = 8;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 const generateSlug = (value: string) =>
   value
@@ -82,6 +87,7 @@ export default function AddProductPage() {
   const [form, setForm] = useState<ProductForm>(initialForm);
   const [categories, setCategories] = useState<Category[]>([]);
   const [assignedStore, setAssignedStore] = useState<StoreData | null>(null);
+  const [selectedImages, setSelectedImages] = useState<File[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -90,16 +96,16 @@ export default function AddProductPage() {
   const userId = session?.user?.id;
   const userRole = session?.user?.role;
 
-  const images = useMemo(
-    () =>
-      form.images
-        .split("\n")
-        .map((image) => image.trim())
-        .filter(Boolean),
-    [form.images],
+  const imagePreviews = useMemo(
+    () => selectedImages.map((file) => URL.createObjectURL(file)),
+    [selectedImages],
   );
 
-  const previewImage = images[0];
+  useEffect(() => {
+    return () => {
+      imagePreviews.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [imagePreviews]);
 
   const updateField = <K extends keyof ProductForm>(
     field: K,
@@ -119,25 +125,24 @@ export default function AddProductPage() {
     try {
       const [categoryResult, storeResponse] = await Promise.all([
         categoryService.getAllCategories(),
-        api.get("/stores"),
+        api.get("/stores/my-store"),
       ]);
 
-      const stores: StoreData[] = storeResponse.data.data || [];
-
-      const managerStore = stores.find((store) => {
-        const managerId =
-          typeof store.managerId === "object" && store.managerId !== null
-            ? store.managerId._id
-            : store.managerId;
-
-        return managerId === userId && store.isActive;
-      });
+      const store: StoreData | null = storeResponse.data.data || null;
 
       setCategories(categoryResult);
-      setAssignedStore(managerStore || null);
+      setAssignedStore(
+        store?.approvalStatus === "approved" && store.isActive
+          ? store
+          : null,
+      );
     } catch (error) {
       console.error("Failed to load product form data:", error);
-      toast.error("Failed to load categories or store information.");
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to load categories or store information.",
+      );
     } finally {
       setLoading(false);
     }
@@ -169,6 +174,55 @@ export default function AddProductPage() {
     updateField("slug", generateSlug(value));
   };
 
+  const handleImageSelect = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files || []);
+
+    if (!files.length) return;
+
+    const remainingSlots = MAX_IMAGES - selectedImages.length;
+
+    if (remainingSlots <= 0) {
+      toast.error(`You can upload maximum ${MAX_IMAGES} images.`);
+      event.target.value = "";
+      return;
+    }
+
+    const validFiles: File[] = [];
+
+    for (const file of files) {
+      if (!file.type.startsWith("image/")) {
+        toast.error(`${file.name} is not a valid image.`);
+        continue;
+      }
+
+      if (file.size > MAX_IMAGE_SIZE) {
+        toast.error(`${file.name} exceeds the 5 MB limit.`);
+        continue;
+      }
+
+      validFiles.push(file);
+    }
+
+    const availableFiles = validFiles.slice(0, remainingSlots);
+
+    if (validFiles.length > remainingSlots) {
+      toast.error(`Only ${remainingSlots} more image(s) can be added.`);
+    }
+
+    setSelectedImages((previous) => [
+      ...previous,
+      ...availableFiles,
+    ]);
+
+    event.target.value = "";
+  };
+
+  const removeImage = (index: number) => {
+    setSelectedImages((previous) =>
+      previous.filter((_, imageIndex) => imageIndex !== index),
+    );
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -178,7 +232,7 @@ export default function AddProductPage() {
     }
 
     if (!assignedStore) {
-      toast.error("You don't have an assigned active store.");
+      toast.error("You don't have an approved active store.");
       return;
     }
 
@@ -211,30 +265,55 @@ export default function AddProductPage() {
       return;
     }
 
-    if (images.some((image) => !/^https?:\/\/.+/i.test(image))) {
-      toast.error("Please enter valid HTTP or HTTPS image URLs.");
+    if (form.name.trim().length < 2) {
+      toast.error("Product name must contain at least 2 characters.");
+      return;
+    }
+
+    if (form.description.trim().length < 10) {
+      toast.error("Description must contain at least 10 characters.");
+      return;
+    }
+
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug.trim())) {
+      toast.error("Please enter a valid product slug.");
+      return;
+    }
+
+    if (!form.unit.trim()) {
+      toast.error("Please select a product unit.");
+      return;
+    }
+
+    if (selectedImages.length > MAX_IMAGES) {
+      toast.error(`You can upload maximum ${MAX_IMAGES} images.`);
       return;
     }
 
     setSubmitting(true);
 
     try {
-      await api.post("/products", {
-        name: form.name.trim(),
-        slug: form.slug.trim(),
-        description: form.description.trim(),
-        categoryId: form.categoryId,
-        storeId: assignedStore._id,
-        price,
-        discount,
-        stock,
-        unit: form.unit,
-        images,
-        isFeatured: form.isFeatured,
-        isAvailable: form.isAvailable,
+      const formData = new FormData();
+
+      formData.append("name", form.name.trim());
+      formData.append("slug", form.slug.trim());
+      formData.append("description", form.description.trim());
+      formData.append("categoryId", form.categoryId);
+      formData.append("price", String(price));
+      formData.append("discount", String(discount));
+      formData.append("stock", String(stock));
+      formData.append("unit", form.unit);
+      formData.append("isFeatured", String(form.isFeatured));
+      formData.append("isAvailable", String(form.isAvailable));
+
+      selectedImages.forEach((image) => {
+        formData.append("images", image);
       });
 
+      await api.post("/products", formData);
+
       toast.success("Product created successfully!");
+
       router.push("/manager/products");
       router.refresh();
     } catch (error) {
@@ -267,12 +346,15 @@ export default function AddProductPage() {
       <div className="flex min-h-[60vh] items-center justify-center p-5">
         <div className="max-w-md rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
           <AlertCircle className="mx-auto mb-4 h-12 w-12 text-red-500" />
+
           <h2 className="text-xl font-bold text-gray-900">
             Access Restricted
           </h2>
+
           <p className="mt-2 text-sm text-gray-500">
             Only authenticated store managers can create products.
           </p>
+
           <Link
             href="/"
             className="mt-5 inline-flex rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white hover:bg-green-800"
@@ -289,13 +371,16 @@ export default function AddProductPage() {
       <div className="flex min-h-[60vh] items-center justify-center p-5">
         <div className="max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center shadow-sm">
           <Store className="mx-auto mb-4 h-12 w-12 text-amber-500" />
+
           <h2 className="text-xl font-bold text-gray-900">
-            No Store Assigned
+            No Active Store Assigned
           </h2>
+
           <p className="mt-2 text-sm leading-6 text-gray-500">
-            You need an active assigned store before you can create products.
-            Please contact the administrator.
+            You need an approved and active assigned store before creating
+            products. Please contact the administrator.
           </p>
+
           <Link
             href="/manager"
             className="mt-5 inline-flex rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white hover:bg-green-800"
@@ -329,6 +414,7 @@ export default function AddProductPage() {
                 <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-800">
                   PRODUCT MANAGEMENT
                 </span>
+
                 <Sparkles size={16} className="text-green-600" />
               </div>
 
@@ -345,14 +431,17 @@ export default function AddProductPage() {
               <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-100 text-green-700">
                 <Store size={22} />
               </div>
+
               <div>
                 <p className="text-xs font-medium text-gray-400">
                   Assigned Store
                 </p>
+
                 <p className="max-w-[190px] truncate text-sm font-bold text-gray-800">
                   {assignedStore.name}
                 </p>
               </div>
+
               <CheckCircle2 size={18} className="text-green-600" />
             </div>
           </div>
@@ -371,10 +460,12 @@ export default function AddProductPage() {
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-700">
                     <Package size={21} />
                   </div>
+
                   <div>
                     <h2 className="font-bold text-gray-900">
                       Basic Information
                     </h2>
+
                     <p className="text-xs text-gray-500">
                       Enter the product details.
                     </p>
@@ -386,6 +477,7 @@ export default function AddProductPage() {
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
                       Product Name *
                     </label>
+
                     <input
                       required
                       value={form.name}
@@ -401,6 +493,7 @@ export default function AddProductPage() {
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
                       Product Slug *
                     </label>
+
                     <input
                       required
                       value={form.slug}
@@ -410,8 +503,10 @@ export default function AddProductPage() {
                       placeholder="fresh-red-apples"
                       className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
                     />
+
                     <p className="mt-1.5 text-xs text-gray-400">
-                      Automatically generated from product name. You can edit it.
+                      Automatically generated from product name. You can edit
+                      it.
                     </p>
                   </div>
 
@@ -419,6 +514,7 @@ export default function AddProductPage() {
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
                       Product Description *
                     </label>
+
                     <textarea
                       required
                       rows={5}
@@ -430,6 +526,7 @@ export default function AddProductPage() {
                       placeholder="Describe the product, quality, freshness and other details..."
                       className="w-full resize-y rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
                     />
+
                     <p className="mt-1 text-right text-xs text-gray-400">
                       {form.description.length}/2000
                     </p>
@@ -440,6 +537,7 @@ export default function AddProductPage() {
                       <Tag size={16} className="text-green-700" />
                       Product Category *
                     </label>
+
                     <select
                       required
                       value={form.categoryId}
@@ -449,6 +547,7 @@ export default function AddProductPage() {
                       className="w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
                     >
                       <option value="">Select a category</option>
+
                       {categories.map((category) => (
                         <option key={category._id} value={category._id}>
                           {category.name}
@@ -475,10 +574,12 @@ export default function AddProductPage() {
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
                     <DollarSign size={21} />
                   </div>
+
                   <div>
                     <h2 className="font-bold text-gray-900">
                       Pricing & Inventory
                     </h2>
+
                     <p className="text-xs text-gray-500">
                       Set product price, discount and available stock.
                     </p>
@@ -490,6 +591,7 @@ export default function AddProductPage() {
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
                       Regular Price (৳) *
                     </label>
+
                     <input
                       required
                       type="number"
@@ -508,6 +610,7 @@ export default function AddProductPage() {
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
                       Discount (%)
                     </label>
+
                     <input
                       type="number"
                       min="0"
@@ -526,6 +629,7 @@ export default function AddProductPage() {
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
                       Available Stock *
                     </label>
+
                     <input
                       required
                       type="number"
@@ -544,6 +648,7 @@ export default function AddProductPage() {
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
                       Product Unit *
                     </label>
+
                     <select
                       required
                       value={form.unit}
@@ -570,12 +675,18 @@ export default function AddProductPage() {
                     <p className="text-xs font-medium text-green-800">
                       Customer Selling Price
                     </p>
+
                     <div className="mt-1 flex items-center gap-3">
                       <span className="text-2xl font-extrabold text-green-800">
                         ৳
                         {(
                           Number(form.price) *
-                          (1 - Math.min(100, Math.max(0, Number(form.discount) || 0)) / 100)
+                          (1 -
+                            Math.min(
+                              100,
+                              Math.max(0, Number(form.discount) || 0),
+                            ) /
+                              100)
                         ).toFixed(2)}
                       </span>
 
@@ -600,48 +711,103 @@ export default function AddProductPage() {
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-50 text-purple-700">
                     <ImagePlus size={21} />
                   </div>
+
                   <div>
                     <h2 className="font-bold text-gray-900">
                       Product Images
                     </h2>
+
                     <p className="text-xs text-gray-500">
-                      Add image URLs, one URL per line.
+                      Upload product images directly.
                     </p>
                   </div>
                 </div>
 
-                <textarea
-                  rows={4}
-                  value={form.images}
-                  onChange={(event) =>
-                    updateField("images", event.target.value)
-                  }
-                  placeholder={"https://example.com/product-image.jpg\nhttps://example.com/another-image.jpg"}
-                  className="w-full resize-y rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm outline-none transition focus:border-green-600 focus:bg-white focus:ring-4 focus:ring-green-50"
-                />
-
-                <p className="mt-2 text-xs text-gray-400">
-                  You can add multiple image URLs. The first image will be used
-                  as the main product image.
-                </p>
-
-                {previewImage && (
-                  <div className="mt-5">
-                    <p className="mb-3 text-sm font-semibold text-gray-700">
-                      Image Preview
-                    </p>
-
-                    <div className="relative h-48 w-48 overflow-hidden rounded-2xl border border-gray-200 bg-gray-50">
-                      <img
-                        src={previewImage}
-                        alt="Product preview"
-                        className="h-full w-full object-cover"
-                        onError={(event) => {
-                          event.currentTarget.style.display = "none";
-                        }}
-                      />
-                    </div>
+                <label
+                  htmlFor="product-images"
+                  className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-green-200 bg-green-50/50 px-5 py-9 text-center transition hover:border-green-500 hover:bg-green-50"
+                >
+                  <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-green-100 text-green-700">
+                    <Upload size={26} />
                   </div>
+
+                  <p className="text-sm font-bold text-gray-800">
+                    Click to upload product images
+                  </p>
+
+                  <p className="mt-2 text-xs text-gray-500">
+                    PNG, JPG, JPEG, WEBP
+                  </p>
+
+                  <p className="mt-1 text-xs text-gray-400">
+                    Maximum 8 images · 5 MB per image
+                  </p>
+
+                  <input
+                    id="product-images"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleImageSelect}
+                    disabled={selectedImages.length >= MAX_IMAGES}
+                    className="hidden"
+                  />
+                </label>
+
+                <div className="mt-4 flex items-center justify-between">
+                  <p className="text-sm font-semibold text-gray-700">
+                    Selected Images
+                  </p>
+
+                  <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-700">
+                    {selectedImages.length}/{MAX_IMAGES}
+                  </span>
+                </div>
+
+                {selectedImages.length > 0 ? (
+                  <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                    {selectedImages.map((image, index) => (
+                      <div
+                        key={`${image.name}-${image.lastModified}-${index}`}
+                        className="group relative"
+                      >
+                        <div className="relative aspect-square overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
+                          <img
+                            src={imagePreviews[index]}
+                            alt={image.name}
+                            className="h-full w-full object-cover"
+                          />
+
+                          {index === 0 && (
+                            <span className="absolute bottom-2 left-2 rounded-full bg-green-700 px-2.5 py-1 text-[10px] font-bold text-white">
+                              Main Image
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => removeImage(index)}
+                          className="absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-red-500 text-white shadow-md transition hover:bg-red-600"
+                          aria-label={`Remove ${image.name}`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+
+                        <p className="mt-2 truncate text-xs text-gray-500">
+                          {image.name}
+                        </p>
+
+                        <p className="text-[10px] text-gray-400">
+                          {(image.size / (1024 * 1024)).toFixed(2)} MB
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-4 rounded-xl bg-gray-50 px-4 py-5 text-center text-xs text-gray-400">
+                    No images selected yet.
+                  </p>
                 )}
               </motion.section>
             </div>
@@ -657,10 +823,12 @@ export default function AddProductPage() {
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-700">
                     <Boxes size={21} />
                   </div>
+
                   <div>
                     <h2 className="font-bold text-gray-900">
                       Store Information
                     </h2>
+
                     <p className="text-xs text-gray-500">
                       Your assigned store
                     </p>
@@ -670,6 +838,7 @@ export default function AddProductPage() {
                 <div className="rounded-xl border border-green-100 bg-green-50/70 p-4">
                   <div className="flex items-center gap-2">
                     <Store size={18} className="text-green-700" />
+
                     <span className="text-sm font-bold text-green-900">
                       {assignedStore.name}
                     </span>
@@ -683,7 +852,7 @@ export default function AddProductPage() {
 
                   <div className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-green-700">
                     <CheckCircle2 size={14} />
-                    Assigned to your account
+                    Approved and active store
                   </div>
                 </div>
               </motion.section>
@@ -712,6 +881,7 @@ export default function AddProductPage() {
                     <span className="block text-sm font-semibold text-gray-800">
                       Available for Sale
                     </span>
+
                     <span className="mt-1 block text-xs leading-5 text-gray-500">
                       Customers can see and purchase this product.
                     </span>
@@ -732,6 +902,7 @@ export default function AddProductPage() {
                     <span className="block text-sm font-semibold text-gray-800">
                       Featured Product
                     </span>
+
                     <span className="mt-1 block text-xs leading-5 text-gray-500">
                       Mark this product as featured.
                     </span>
@@ -753,16 +924,26 @@ export default function AddProductPage() {
                   {[
                     { label: "Product name", done: !!form.name.trim() },
                     { label: "Product slug", done: !!form.slug.trim() },
-                    { label: "Description", done: !!form.description.trim() },
+                    {
+                      label: "Description",
+                      done: form.description.trim().length >= 10,
+                    },
                     { label: "Category", done: !!form.categoryId },
                     { label: "Price", done: Number(form.price) > 0 },
-                    { label: "Stock", done: form.stock !== "" && Number(form.stock) >= 0 },
+                    {
+                      label: "Stock",
+                      done:
+                        form.stock !== "" &&
+                        Number.isInteger(Number(form.stock)) &&
+                        Number(form.stock) >= 0,
+                    },
                   ].map((item) => (
                     <div
                       key={item.label}
                       className="flex items-center justify-between gap-2"
                     >
                       <span className="text-gray-600">{item.label}</span>
+
                       {item.done ? (
                         <CheckCircle2
                           size={17}

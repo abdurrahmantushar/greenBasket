@@ -4,9 +4,6 @@ import axios from "axios";
 export const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL,
   withCredentials: true,
-  headers: {
-    "Content-Type": "application/json",
-  },
 });
 
 api.interceptors.request.use(async (config) => {
@@ -26,6 +23,12 @@ api.interceptors.request.use(async (config) => {
     if (data.token) {
       config.headers.Authorization = `Bearer ${data.token}`;
     }
+  }
+
+  if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+    config.headers.delete("Content-Type");
+  } else if (config.data && !config.headers["Content-Type"]) {
+    config.headers["Content-Type"] = "application/json";
   }
 
   return config;
