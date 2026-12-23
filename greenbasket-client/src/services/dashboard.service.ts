@@ -91,6 +91,75 @@ export interface AdminDashboardData {
   recentTransactions: RecentTransaction[];
 }
 
+
+export interface ManagerDashboardStats {
+  totalProducts: number;
+  activeProducts: number;
+  lowStockProducts: number;
+  outOfStockProducts: number;
+  totalOrders: number;
+  pendingOrders: number;
+  completedOrders: number;
+  totalRevenue: number;
+}
+
+export interface ManagerSalesPoint {
+  label: string;
+  sales: number;
+  orders: number;
+}
+
+export interface ManagerProductPerformance {
+  id: string;
+  name: string;
+  categoryId: string;
+  category: string;
+  units: number;
+  revenue: number;
+  image: string;
+}
+
+export interface ManagerRecentOrder {
+  id: string;
+  orderId: string;
+  customer: string;
+  date: string;
+  amount: number;
+  payment: string;
+  status: string;
+}
+
+export interface ManagerInventoryProduct {
+  id: string;
+  name: string;
+  stock: number;
+  image: string;
+}
+
+export interface ManagerDashboardData {
+  generatedAt: string;
+  period: DashboardPeriod;
+  store: {
+    id: string;
+    name: string;
+    address: string;
+    phone: string;
+  };
+  stats: ManagerDashboardStats;
+  analytics: {
+    series: ManagerSalesPoint[];
+    status: StatusPoint[];
+  };
+  productPerformance: ManagerProductPerformance[];
+  recentOrders: ManagerRecentOrder[];
+  inventoryAlerts: {
+    lowStock: ManagerInventoryProduct[];
+    outOfStock: ManagerInventoryProduct[];
+  };
+  topProducts: ManagerProductPerformance[];
+}
+
+
 interface ApiResponse<T> {
   success: boolean;
   message: string;
@@ -110,4 +179,18 @@ export const dashboardService = {
 
     return data.data;
   },
+
+    getManagerDashboard: async (
+    period: DashboardPeriod = "Daily",
+    ): Promise<ManagerDashboardData> => {
+    const { data } = await api.get<ApiResponse<ManagerDashboardData>>(
+        "/dashboard/manager",
+        {
+        params: { period },
+        },
+    );
+
+    return data.data;
+    },
+
 };
