@@ -41,6 +41,7 @@ export interface ProductFilters {
   page?: number;
   limit?: number;
   sort?: "newest" | "oldest" | "priceLow" | "priceHigh" | "name";
+  isFeatured?: boolean;
 }
 
 export interface ProductPagination {
