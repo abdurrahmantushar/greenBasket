@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 import { ApiError } from "../../utils/ApiError.js";
@@ -90,7 +91,7 @@ export const categoryService = {
     return Category.findByIdAndUpdate(
       categoryId,
       { $set: data },
-      { new: true, runValidators: true },
+      { returnDocument: "after", runValidators: true },
     );
   },
 
@@ -102,7 +103,7 @@ export const categoryService = {
     const category = await Category.findByIdAndUpdate(
       categoryId,
       { $set: { isActive: false } },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!category) {

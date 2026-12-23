@@ -310,7 +310,7 @@ export const productService = {
     return Product.findByIdAndUpdate(
       productId,
       { $set: updateData },
-      { new: true, runValidators: true },
+       {returnDocument: "after", runValidators: true },
     )
       .populate("categoryId")
       .populate("storeId", "name slug address");

@@ -149,7 +149,7 @@ export const storeService = {
     return Store.findByIdAndUpdate(
       storeId,
       { $set: data },
-      { new: true, runValidators: true },
+       {returnDocument: "after", runValidators: true },
     ).populate("managerId", "name email image role");
   },
 

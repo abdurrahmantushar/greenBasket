@@ -1,13 +1,11 @@
+
 import mongoose from "mongoose";
 
 import { ApiError } from "../../utils/ApiError.js";
 import { Product } from "../products/product.model.js";
 import { Cart, type ICartItem } from "./cart.model.js";
 
-
-
 export const cartService = {
-    
   async getCart(userId: string) {
     let cart = await Cart.findOne({ userId });
 
@@ -49,9 +47,9 @@ export const cartService = {
 
     const cart = await Cart.findOne({ userId });
 
-        const existingItem = cart?.items.find(
-        (item: ICartItem) => item.productId.toString() === productId,
-        );
+    const existingItem = cart?.items.find(
+      (item: ICartItem) => item.productId.toString() === productId,
+    );
 
     const updatedQuantity =
       (existingItem?.quantity || 0) + quantity;
@@ -80,7 +78,7 @@ export const cartService = {
             },
           },
       {
-        new: true,
+        returnDocument: "after",
         upsert: !existingItem,
         arrayFilters: existingItem
           ? [{ "item.productId": new mongoose.Types.ObjectId(productId) }]
@@ -127,7 +125,7 @@ export const cartService = {
         },
       },
       {
-        new: true,
+        returnDocument: "after",
       },
     ).populate({
       path: "items.productId",
@@ -155,7 +153,7 @@ export const cartService = {
           },
         },
       },
-      { new: true },
+      { returnDocument: "after" },
     ).populate({
       path: "items.productId",
       select: "name slug price discount images stock unit isAvailable storeId",
@@ -172,7 +170,7 @@ export const cartService = {
     const cart = await Cart.findOneAndUpdate(
       { userId },
       { $set: { items: [] } },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!cart) {

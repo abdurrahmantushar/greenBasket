@@ -12,6 +12,7 @@ import { storeRoutes } from "../modules/stores/stores.routes.js";
 import { productRoutes } from "../modules/products/products.routes.js";
 import { orderRoutes } from "../modules/orders/orders.routes.js";
 import { wishlistRoutes } from "../modules/wishlist/wishlist.routes.js";
+import { addressRoutes } from "../modules/addresses/ddresses.routes.js";
 
 export const routes = Router();
 
@@ -37,6 +38,7 @@ routes.use("/products", productRoutes);
 routes.use("/categories", categoryRoutes);
 routes.use("/cart", cartRoutes);
 routes.use("/orders", orderRoutes);
+routes.use("/addresses", addressRoutes);
 routes.use("/wishlist", wishlistRoutes);
 routes.use("/payments", paymentsRoutes);
 routes.use("/transactions", transactionsRoutes);
