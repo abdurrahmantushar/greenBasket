@@ -7,7 +7,7 @@ import { Category } from "../categories/category.model.js";
 import { uploadImageCloudinary } from "../../config/cloudinary.js";
 import { Product, type IProduct } from "./product.model.js";
 
-interface ProductFilters {
+export interface ProductFilters {
   search?: string;
   categoryId?: string;
   storeId?: string;
@@ -15,7 +15,8 @@ interface ProductFilters {
   maxPrice?: number;
   page?: number;
   limit?: number;
-  sort?: string;
+  sort?: "newest" | "oldest" | "priceLow" | "priceHigh" | "name";
+  isFeatured?: boolean;
 }
 
 interface ProductUser {
@@ -144,6 +145,7 @@ export const productService = {
       storeId,
       minPrice,
       maxPrice,
+      isFeatured,
       page = 1,
       limit = 12,
       sort = "newest",
@@ -161,6 +163,7 @@ export const productService = {
 
     const query = {
       isAvailable: true,
+      ...(isFeatured !== undefined ? { isFeatured } : {}),
       storeId: {
         $in: activeStoreIds,
         ...(storeId && mongoose.isValidObjectId(storeId)

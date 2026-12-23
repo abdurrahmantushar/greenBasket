@@ -6,6 +6,13 @@ import { ApiResponse } from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { productService } from "./products.service.js";
 
+type ProductSort =
+  | "newest"
+  | "oldest"
+  | "priceLow"
+  | "priceHigh"
+  | "name";
+
 const getProductId = (req: Request): string => {
   const id = req.params.id;
 
@@ -49,29 +56,61 @@ export const productController = {
   }),
 
   getAllProducts: asyncHandler(async (req: Request, res: Response) => {
+    const sortValue = req.query.sort;
+
+    const sort: ProductSort | undefined =
+      sortValue === "newest" ||
+      sortValue === "oldest" ||
+      sortValue === "priceLow" ||
+      sortValue === "priceHigh" ||
+      sortValue === "name"
+        ? sortValue
+        : undefined;
+
     const filters = {
-      search: typeof req.query.search === "string" ? req.query.search : undefined,
+      search:
+        typeof req.query.search === "string"
+          ? req.query.search
+          : undefined,
+
       categoryId:
         typeof req.query.categoryId === "string"
           ? req.query.categoryId
           : undefined,
+
       storeId:
-        typeof req.query.storeId === "string" ? req.query.storeId : undefined,
+        typeof req.query.storeId === "string"
+          ? req.query.storeId
+          : undefined,
+
       minPrice:
         typeof req.query.minPrice === "string"
           ? Number(req.query.minPrice)
           : undefined,
+
       maxPrice:
         typeof req.query.maxPrice === "string"
           ? Number(req.query.maxPrice)
           : undefined,
+
       page:
-        typeof req.query.page === "string" ? Number(req.query.page) : undefined,
+        typeof req.query.page === "string"
+          ? Number(req.query.page)
+          : undefined,
+
       limit:
         typeof req.query.limit === "string"
           ? Number(req.query.limit)
           : undefined,
-      sort: typeof req.query.sort === "string" ? req.query.sort : undefined,
+
+      sort,
+
+      isFeatured:
+        req.query.isFeatured === "true"
+          ? true
+          : req.query.isFeatured === "false"
+            ? false
+            : undefined,
     };
 
     const result = await productService.getAllProducts(filters);

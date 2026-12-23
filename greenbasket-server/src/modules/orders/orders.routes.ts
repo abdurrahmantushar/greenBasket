@@ -1,15 +1,16 @@
+
 import { Router } from "express";
 
 import { authenticate } from "../../middlewares/auth.middleware.js";
+import { authorizeRoles } from "../../middlewares/role.middleware.js";
 import { validate } from "../../middlewares/validate.middleware.js";
+import { orderController } from "./orders.controller.js";
 import {
   createOrderSchema,
   orderIdSchema,
   orderQuerySchema,
   updateOrderStatusSchema,
 } from "./order.validation.js";
-import { orderController } from "./orders.controller.js";
-import { authorizeRoles } from "../../middlewares/role.middleware.js";
 
 export const orderRoutes = Router();
 

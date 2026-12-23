@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i);
@@ -32,9 +33,9 @@ export const updateOrderStatusSchema = z.object({
     orderStatus: z.enum([
       "confirmed",
       "processing",
-      "shipped",
+      "ready_for_delivery",
+      "out_for_delivery",
       "delivered",
-      "rejected",
     ]),
   }),
 });
@@ -46,10 +47,10 @@ export const orderQuerySchema = z.object({
         "pending",
         "confirmed",
         "processing",
-        "shipped",
+        "ready_for_delivery",
+        "out_for_delivery",
         "delivered",
         "cancelled",
-        "rejected",
       ])
       .optional(),
     page: z.string().regex(/^[1-9]\d*$/).transform(Number).optional(),

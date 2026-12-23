@@ -4,10 +4,10 @@ export type OrderStatus =
   | "pending"
   | "confirmed"
   | "processing"
-  | "shipped"
+  | "ready_for_delivery"
+  | "out_for_delivery"
   | "delivered"
-  | "cancelled"
-  | "rejected";
+  | "cancelled";
 
 export type PaymentMethod = "cod" | "sslcommerz";
 
@@ -154,10 +154,10 @@ const orderSchema = new Schema<IOrder>(
         "pending",
         "confirmed",
         "processing",
-        "shipped",
+        "ready_for_delivery",
+        "out_for_delivery",
         "delivered",
         "cancelled",
-        "rejected",
       ],
       default: "pending",
     },

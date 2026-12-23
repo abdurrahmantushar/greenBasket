@@ -1,3 +1,4 @@
+
 import { randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 
@@ -18,6 +19,16 @@ interface OrderFilters {
   limit?: number;
 }
 
+interface DeliveryAddress {
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  postalCode?: string;
+}
+
+const DELIVERY_CHARGE = 60;
+
 const getOrderNumber = () =>
   `GB-${Date.now()}-${randomBytes(3).toString("hex").toUpperCase()}`;
 
@@ -32,14 +43,14 @@ const getOrderAccess = async (orderId: string, user: OrderUser) => {
     throw new ApiError(404, "Order not found");
   }
 
-  if (user.role === "customer" && order.userId !== user.id) {
+  if (user.role === "customer" && String(order.userId) !== String(user.id)) {
     throw new ApiError(403, "You cannot access this order");
   }
 
   if (user.role === "manager") {
     const store = await Store.findById(order.storeId);
 
-    if (!store || store.managerId?.toString() !== user.id) {
+    if (!store || String(store.managerId) !== String(user.id)) {
       throw new ApiError(403, "You cannot access this store's order");
     }
   }
@@ -51,15 +62,7 @@ export const orderService = {
   async createOrder(
     userId: string,
     data: {
-      deliveryAddress: IOrderItem extends never
-        ? never
-        : {
-            name: string;
-            phone: string;
-            address: string;
-            city: string;
-            postalCode?: string;
-          };
+      deliveryAddress: DeliveryAddress;
       paymentMethod: "cod" | "sslcommerz";
       note?: string;
     },
@@ -75,6 +78,14 @@ export const orderService = {
         if (!cart || cart.items.length === 0) {
           throw new ApiError(400, "Your cart is empty");
         }
+
+        const previousOrder = await Order.findOne({ userId })
+          .select("_id")
+          .session(session);
+
+        let remainingDeliveryCharge = previousOrder
+          ? DELIVERY_CHARGE
+          : 0;
 
         const groupedItems = new Map<
           string,
@@ -109,7 +120,11 @@ export const orderService = {
             session,
           );
 
-          if (!store || !store.isActive) {
+          if (
+            !store ||
+            !store.isActive ||
+            store.approvalStatus !== "approved"
+          ) {
             throw new ApiError(
               400,
               `The store for ${product.name} is unavailable`,
@@ -131,7 +146,6 @@ export const orderService = {
           };
 
           const storeKey = product.storeId.toString();
-
           const group = groupedItems.get(storeKey);
 
           if (group) {
@@ -151,7 +165,12 @@ export const orderService = {
         const orderPayloads = [];
 
         for (const group of groupedItems.values()) {
-          const totalAmount = group.subtotal - group.discount;
+          const deliveryCharge = remainingDeliveryCharge;
+
+          remainingDeliveryCharge = 0;
+
+          const totalAmount =
+            group.subtotal - group.discount + deliveryCharge;
 
           orderPayloads.push({
             orderNumber: getOrderNumber(),
@@ -160,7 +179,7 @@ export const orderService = {
             items: group.items,
             deliveryAddress: data.deliveryAddress,
             subtotal: group.subtotal,
-            deliveryCharge: 0,
+            deliveryCharge,
             discount: group.discount,
             totalAmount,
             paymentMethod: data.paymentMethod,
@@ -233,6 +252,10 @@ export const orderService = {
   },
 
   async getOrders(user: OrderUser, filters: OrderFilters = {}) {
+    if (!["admin", "manager"].includes(user.role)) {
+      throw new ApiError(403, "You do not have permission");
+    }
+
     const page = Math.max(1, filters.page || 1);
     const limit = Math.min(50, Math.max(1, filters.limit || 10));
 
@@ -286,6 +309,10 @@ export const orderService = {
   async cancelOrder(orderId: string, user: OrderUser) {
     if (user.role !== "customer") {
       throw new ApiError(403, "Only customers can cancel orders");
+    }
+
+    if (!mongoose.isValidObjectId(orderId)) {
+      throw new ApiError(400, "Invalid order ID");
     }
 
     const session = await mongoose.startSession();
@@ -346,17 +373,22 @@ export const orderService = {
 
     const order = await getOrderAccess(orderId, user);
 
-    const allowedTransitions: Record<string, OrderStatus[]> = {
-      pending: ["confirmed", "rejected"],
-      confirmed: ["processing", "rejected"],
-      processing: ["shipped", "rejected"],
-      shipped: ["delivered"],
+    const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
+      pending: ["confirmed", "cancelled"],
+      confirmed: ["processing", "cancelled"],
+      processing: ["ready_for_delivery", "cancelled"],
+      ready_for_delivery: ["out_for_delivery"],
+      out_for_delivery: ["delivered"],
+      delivered: [],
+      cancelled: [],
     };
 
-    if (!allowedTransitions[order.orderStatus]?.includes(orderStatus)) {
+    const currentStatus = order.orderStatus as OrderStatus;
+
+    if (!allowedTransitions[currentStatus].includes(orderStatus)) {
       throw new ApiError(
         400,
-        `Cannot change order status from ${order.orderStatus} to ${orderStatus}`,
+        `Cannot change order status from ${currentStatus} to ${orderStatus}`,
       );
     }
 

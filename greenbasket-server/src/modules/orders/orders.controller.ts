@@ -1,3 +1,4 @@
+
 import type { Request, Response } from "express";
 
 import { ApiError } from "../../utils/ApiError.js";
@@ -5,6 +6,16 @@ import { ApiResponse } from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import type { OrderStatus } from "./order.model.js";
 import { orderService } from "./orders.service.js";
+
+const orderStatuses: OrderStatus[] = [
+  "pending",
+  "confirmed",
+  "processing",
+  "ready_for_delivery",
+  "out_for_delivery",
+  "delivered",
+  "cancelled",
+];
 
 const getUser = (req: Request) => {
   const user = req.user;
@@ -33,20 +44,27 @@ const getOrderId = (req: Request): string => {
   return id;
 };
 
-const getOrderFilters = (req: Request) => ({
-  status:
-    typeof req.query.status === "string"
-      ? (req.query.status as OrderStatus)
-      : undefined,
-  page:
+const getOrderFilters = (req: Request) => {
+  const statusValue = req.query.status;
+
+  const status =
+    typeof statusValue === "string" &&
+    orderStatuses.includes(statusValue as OrderStatus)
+      ? (statusValue as OrderStatus)
+      : undefined;
+
+  const page =
     typeof req.query.page === "string"
       ? Number(req.query.page)
-      : undefined,
-  limit:
+      : undefined;
+
+  const limit =
     typeof req.query.limit === "string"
       ? Number(req.query.limit)
-      : undefined,
-});
+      : undefined;
+
+  return { status, page, limit };
+};
 
 export const orderController = {
   createOrder: asyncHandler(async (req: Request, res: Response) => {
@@ -120,12 +138,23 @@ export const orderController = {
   }),
 
   updateOrderStatus: asyncHandler(async (req: Request, res: Response) => {
-    const { orderStatus } = req.body;
+    const user = getUser(req);
+
+    const orderStatus = req.body?.orderStatus;
+
+    if (
+      typeof orderStatus !== "string" ||
+      !orderStatuses.includes(orderStatus as OrderStatus) ||
+      orderStatus === "pending" ||
+      orderStatus === "cancelled"
+    ) {
+      throw new ApiError(400, "Invalid order status");
+    }
 
     const order = await orderService.updateOrderStatus(
       getOrderId(req),
-      orderStatus,
-      getUser(req),
+      orderStatus as OrderStatus,
+      user,
     );
 
     return res.status(200).json(
