@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -18,10 +19,17 @@ import {
   MapPinned,
 } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
+import {
+  addressService,
+  type Address as ApiAddress,
+  type AddressInput,
+  type AddressLabel,
+} from "@/services/address.service";
 
 type Address = {
-  id: number;
-  label: string;
+  id: string;
+  label: "Home" | "Office" | "Other";
   name: string;
   phone: string;
   address: string;
@@ -30,31 +38,6 @@ type Address = {
   postalCode: string;
   isDefault: boolean;
 };
-
-const initialAddresses: Address[] = [
-  {
-    id: 1,
-    label: "Home",
-    name: "Customer Name",
-    phone: "+880 1700-000000",
-    address: "House 12, Road 05, Block B",
-    area: "Nasirabad",
-    city: "Chattogram",
-    postalCode: "4000",
-    isDefault: true,
-  },
-  {
-    id: 2,
-    label: "Office",
-    name: "Customer Name",
-    phone: "+880 1700-000000",
-    address: "Building 08, Level 3, Agrabad Commercial Area",
-    area: "Agrabad",
-    city: "Chattogram",
-    postalCode: "4100",
-    isDefault: false,
-  },
-];
 
 const emptyForm = {
   label: "Home",
@@ -66,19 +49,71 @@ const emptyForm = {
   postalCode: "",
 };
 
+const mapAddress = (address: ApiAddress): Address => ({
+  id: address._id,
+  label:
+    address.label === "office"
+      ? "Office"
+      : address.label === "other"
+        ? "Other"
+        : "Home",
+  name: address.fullName,
+  phone: address.phone,
+  address: address.address,
+  area: address.area,
+  city: address.city,
+  postalCode: address.postalCode,
+  isDefault: address.isDefault,
+});
+
+const mapAddressInput = (
+  form: typeof emptyForm,
+): AddressInput => ({
+  fullName: form.name.trim(),
+  phone: form.phone.trim(),
+  address: form.address.trim(),
+  area: form.area.trim(),
+  city: form.city.trim(),
+  postalCode: form.postalCode.trim(),
+  label: form.label.toLowerCase() as AddressLabel,
+});
+
 export default function CustomerAddressesPage() {
-  const [addresses, setAddresses] = useState<Address[]>(initialAddresses);
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [activeMenu, setActiveMenu] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  const fetchAddresses = useCallback(async () => {
+    try {
+      setLoading(true);
+      const result = await addressService.getAllAddresses();
+      setAddresses(result.map(mapAddress));
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to load addresses",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAddresses();
+  }, [fetchAddresses]);
 
   const openAddModal = () => {
     setEditingId(null);
     setForm(emptyForm);
     setIsModalOpen(true);
-    setActiveMenu(null);
   };
 
   const openEditModal = (address: Address) => {
@@ -92,439 +127,400 @@ export default function CustomerAddressesPage() {
       city: address.city,
       postalCode: address.postalCode,
     });
-    setIsModalOpen(true);
     setActiveMenu(null);
+    setIsModalOpen(true);
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (editingId !== null) {
-      setAddresses((current) =>
-        current.map((address) =>
-          address.id === editingId ? { ...address, ...form } : address
-        )
-      );
-    } else {
-      const newAddress: Address = {
-        ...form,
-        id: Date.now(),
-        isDefault: addresses.length === 0,
-      };
-
-      setAddresses((current) => [...current, newAddress]);
+    if (
+      !form.name.trim() ||
+      !form.phone.trim() ||
+      !form.address.trim() ||
+      !form.area.trim() ||
+      !form.city.trim() ||
+      !form.postalCode.trim()
+    ) {
+      toast.error("Please fill in all fields");
+      return;
     }
 
-    setIsModalOpen(false);
-    setEditingId(null);
-    setForm(emptyForm);
-  };
+    try {
+      setSubmitting(true);
 
-  const setDefaultAddress = (id: number) => {
-    setAddresses((current) =>
-      current.map((address) => ({
-        ...address,
-        isDefault: address.id === id,
-      }))
-    );
-    setActiveMenu(null);
-  };
+      const payload = mapAddressInput(form);
 
-  const handleDelete = () => {
-    if (deleteId === null) return;
-
-    setAddresses((current) => {
-      const updated = current.filter((address) => address.id !== deleteId);
-
-      if (updated.length > 0 && !updated.some((item) => item.isDefault)) {
-        updated[0].isDefault = true;
+      if (editingId) {
+        await addressService.updateAddress(editingId, payload);
+        toast.success("Address updated successfully");
+      } else {
+        await addressService.createAddress(payload);
+        toast.success("Address added successfully");
       }
 
-      return updated;
-    });
-
-    setDeleteId(null);
-    setActiveMenu(null);
+      setIsModalOpen(false);
+      setEditingId(null);
+      setForm(emptyForm);
+      await fetchAddresses();
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to save address",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const getAddressIcon = (label: string) => {
+  const setDefaultAddress = async (id: string) => {
+    try {
+      setActionLoading(id);
+      await addressService.setDefaultAddress(id);
+      await fetchAddresses();
+      setActiveMenu(null);
+      toast.success("Default address updated");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to update default address",
+      );
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteId) return;
+
+    try {
+      setActionLoading(deleteId);
+      await addressService.deleteAddress(deleteId);
+      setDeleteId(null);
+      setActiveMenu(null);
+      await fetchAddresses();
+      toast.success("Address deleted successfully");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to delete address",
+      );
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const getAddressIcon = (label: Address["label"]) => {
     if (label === "Office") return BriefcaseBusiness;
     if (label === "Other") return MapPinned;
     return Home;
   };
 
   return (
-    <div className="space-y-7 pb-8">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-sm text-gray-500">
-            <Link href="/customer" className="transition hover:text-[#16852B]">
-              Dashboard
-            </Link>
-            <span>/</span>
-            <span className="font-medium text-[#16852B]">My Addresses</span>
-          </div>
-
-          <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">
-            My Addresses
-          </h1>
-          <p className="mt-2 text-sm text-gray-500">
-            Manage your delivery addresses for a faster checkout.
-          </p>
-        </div>
-
-        <button
-          onClick={openAddModal}
-          className="inline-flex w-fit items-center justify-center gap-2 rounded-xl bg-[#16852B] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-green-900/10 transition hover:bg-[#0F5F24]"
+    <div className="min-h-screen bg-[#F7FAF5] px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-6xl">
+        <Link
+          href="/customer/dashboard"
+          className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-gray-500 transition hover:text-[#16852B]"
         >
-          <Plus size={19} />
-          Add New Address
-        </button>
-      </div>
+          <ArrowLeft size={17} />
+          Back to Dashboard
+        </Link>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500">Saved Addresses</p>
-              <h3 className="mt-2 text-2xl font-bold text-gray-900">
-                {addresses.length.toString().padStart(2, "0")}
-              </h3>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-[#16852B]">
-              <MapPin size={21} />
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500">Default Address</p>
-              <h3 className="mt-2 text-lg font-bold text-gray-900">
-                {addresses.find((item) => item.isDefault)?.label ?? "Not Set"}
-              </h3>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <CheckCircle2 size={21} />
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500">Available Locations</p>
-              <h3 className="mt-2 text-lg font-bold text-gray-900">
-                {new Set(addresses.map((item) => item.city)).size} Cities
-              </h3>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-50 text-orange-500">
-              <MapPinned size={21} />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-lg font-bold text-gray-900">
-            Your Saved Locations
-          </h2>
-          <p className="mt-1 text-xs text-gray-500">
-            Choose a default location for your grocery deliveries.
-          </p>
-        </div>
-        <span className="text-xs font-medium text-gray-400">
-          {addresses.length} {addresses.length === 1 ? "Address" : "Addresses"}
-        </span>
-      </div>
-
-      {addresses.length > 0 ? (
-        <div className="grid gap-5 lg:grid-cols-2">
-          {addresses.map((address, index) => {
-            const Icon = getAddressIcon(address.label);
-
-            return (
-              <motion.div
-                key={address.id}
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.06 }}
-                className={`relative rounded-2xl border bg-white p-5 shadow-sm transition hover:shadow-md sm:p-6 ${
-                  address.isDefault
-                    ? "border-[#16852B]/40"
-                    : "border-gray-100"
-                }`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`flex h-12 w-12 items-center justify-center rounded-xl ${
-                        address.isDefault
-                          ? "bg-green-50 text-[#16852B]"
-                          : "bg-gray-50 text-gray-500"
-                      }`}
-                    >
-                      <Icon size={22} />
-                    </div>
-
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-bold text-gray-900">
-                          {address.label}
-                        </h3>
-                        {address.isDefault && (
-                          <span className="rounded-full bg-green-100 px-2.5 py-1 text-[10px] font-bold text-[#16852B]">
-                            Default
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-xs text-gray-400">
-                        Delivery Location
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="relative">
-                    <button
-                      onClick={() =>
-                        setActiveMenu(
-                          activeMenu === address.id ? null : address.id
-                        )
-                      }
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
-                      aria-label="Address options"
-                    >
-                      <MoreVertical size={20} />
-                    </button>
-
-                    <AnimatePresence>
-                      {activeMenu === address.id && (
-                        <motion.div
-                          initial={{ opacity: 0, scale: 0.95, y: -5 }}
-                          animate={{ opacity: 1, scale: 1, y: 0 }}
-                          exit={{ opacity: 0, scale: 0.95 }}
-                          className="absolute right-0 top-11 z-20 w-48 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-xl"
-                        >
-                          <button
-                            onClick={() => openEditModal(address)}
-                            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-gray-700 transition hover:bg-green-50 hover:text-[#16852B]"
-                          >
-                            <Pencil size={16} />
-                            Edit Address
-                          </button>
-
-                          {!address.isDefault && (
-                            <button
-                              onClick={() => setDefaultAddress(address.id)}
-                              className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-gray-700 transition hover:bg-green-50 hover:text-[#16852B]"
-                            >
-                              <CheckCircle2 size={16} />
-                              Set as Default
-                            </button>
-                          )}
-
-                          <button
-                            onClick={() => {
-                              setDeleteId(address.id);
-                              setActiveMenu(null);
-                            }}
-                            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-red-600 transition hover:bg-red-50"
-                          >
-                            <Trash2 size={16} />
-                            Delete Address
-                          </button>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </div>
-                </div>
-
-                <div className="my-5 border-t border-gray-100" />
-
-                <div className="space-y-3">
-                  <div>
-                    <p className="text-xs text-gray-400">Receiver Name</p>
-                    <p className="mt-1 text-sm font-semibold text-gray-800">
-                      {address.name}
-                    </p>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <MapPin
-                      size={16}
-                      className="mt-0.5 shrink-0 text-[#16852B]"
-                    />
-                    <p className="text-sm leading-6 text-gray-600">
-                      {address.address}, {address.area}, {address.city},{" "}
-                      {address.postalCode}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2.5">
-                    <Phone size={16} className="text-[#16852B]" />
-                    <p className="text-sm text-gray-600">{address.phone}</p>
-                  </div>
-                </div>
-
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
-                  {address.isDefault ? (
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-[#16852B]">
-                      <CheckCircle2 size={15} />
-                      Default delivery address
-                    </span>
-                  ) : (
-                    <button
-                      onClick={() => setDefaultAddress(address.id)}
-                      className="text-xs font-semibold text-gray-500 transition hover:text-[#16852B]"
-                    >
-                      Set as default
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => openEditModal(address)}
-                    className="inline-flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:border-[#16852B] hover:text-[#16852B]"
-                  >
-                    <Pencil size={14} />
-                    Edit
-                  </button>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-dashed border-gray-200 bg-white px-5 py-14 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-green-50 text-[#16852B]">
-            <MapPin size={30} />
-          </div>
-          <h3 className="mt-5 text-lg font-bold text-gray-900">
-            No Addresses Saved Yet
-          </h3>
-          <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-gray-500">
-            Add your delivery address to make your next grocery checkout
-            quicker and easier.
-          </p>
-          <button
-            onClick={openAddModal}
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#16852B] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#0F5F24]"
-          >
-            <Plus size={18} />
-            Add Your First Address
-          </button>
-        </div>
-      )}
-
-      <div className="flex flex-col gap-3 rounded-2xl bg-gradient-to-r from-[#F0FDF4] to-[#DCFCE7] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#16852B] shadow-sm">
-            <MapPinned size={21} />
-          </div>
+        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h3 className="font-bold text-gray-900">
-              Delivery Made Easier
-            </h3>
-            <p className="mt-1 text-xs leading-5 text-gray-600">
-              Keep your addresses updated for a smooth grocery delivery
-              experience.
+            <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">
+              My Addresses
+            </h1>
+            <p className="mt-2 text-sm text-gray-500">
+              Manage your delivery addresses for a faster checkout.
             </p>
           </div>
+
+          <button
+            onClick={openAddModal}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#16852B] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#116d22]"
+          >
+            <Plus size={18} />
+            Add New Address
+          </button>
         </div>
 
-        <Link
-          href="/shop"
-          className="inline-flex w-fit items-center gap-2 text-sm font-bold text-[#16852B] transition hover:gap-3"
-        >
-          Start Shopping
-          <ArrowLeft size={16} className="rotate-180" />
-        </Link>
+        <div className="mb-7 rounded-2xl border border-green-100 bg-gradient-to-r from-green-50 to-white p-5 sm:p-6">
+          <div className="flex items-start gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-green-100 text-[#16852B]">
+              <MapPin size={23} />
+            </div>
+            <div>
+              <h3 className="font-bold text-gray-900">
+                Delivery made easier
+              </h3>
+              <p className="mt-1 text-sm leading-6 text-gray-600">
+                Save your addresses and select your preferred delivery
+                location during checkout.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="flex min-h-60 items-center justify-center">
+            <div className="h-9 w-9 animate-spin rounded-full border-4 border-green-100 border-t-[#16852B]" />
+          </div>
+        ) : addresses.length > 0 ? (
+          <div className="grid gap-5 md:grid-cols-2">
+            <AnimatePresence mode="popLayout">
+              {addresses.map((address) => {
+                const AddressIcon = getAddressIcon(address.label);
+
+                return (
+                  <motion.div
+                    key={address.id}
+                    layout
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    className={`relative rounded-2xl border bg-white p-5 shadow-sm transition hover:shadow-md ${
+                      address.isDefault
+                        ? "border-[#16852B]/40"
+                        : "border-gray-100"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-[#16852B]">
+                          <AddressIcon size={21} />
+                        </div>
+
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-bold text-gray-900">
+                              {address.label}
+                            </h3>
+
+                            {address.isDefault && (
+                              <span className="rounded-full bg-green-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#16852B]">
+                                Default
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="mt-1 text-xs text-gray-400">
+                            Delivery address
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="relative">
+                        <button
+                          onClick={() =>
+                            setActiveMenu(
+                              activeMenu === address.id
+                                ? null
+                                : address.id,
+                            )
+                          }
+                          className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
+                          aria-label="Address options"
+                        >
+                          <MoreVertical size={19} />
+                        </button>
+
+                        <AnimatePresence>
+                          {activeMenu === address.id && (
+                            <motion.div
+                              initial={{ opacity: 0, y: -5, scale: 0.97 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: -5, scale: 0.97 }}
+                              className="absolute right-0 top-11 z-20 w-48 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-xl"
+                            >
+                              <button
+                                onClick={() => openEditModal(address)}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-gray-600 transition hover:bg-green-50 hover:text-[#16852B]"
+                              >
+                                <Pencil size={15} />
+                                Edit Address
+                              </button>
+
+                              {!address.isDefault && (
+                                <button
+                                  onClick={() =>
+                                    setDefaultAddress(address.id)
+                                  }
+                                  disabled={actionLoading === address.id}
+                                  className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-gray-600 transition hover:bg-green-50 hover:text-[#16852B] disabled:opacity-50"
+                                >
+                                  <Check size={15} />
+                                  Set as Default
+                                </button>
+                              )}
+
+                              <button
+                                onClick={() => {
+                                  setDeleteId(address.id);
+                                  setActiveMenu(null);
+                                }}
+                                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-red-500 transition hover:bg-red-50"
+                              >
+                                <Trash2 size={15} />
+                                Delete Address
+                              </button>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    </div>
+
+                    <div className="mt-5 space-y-3 border-t border-gray-100 pt-5">
+                      <div>
+                        <p className="font-semibold text-gray-900">
+                          {address.name}
+                        </p>
+                        <p className="mt-1 flex items-center gap-2 text-sm text-gray-500">
+                          <Phone size={14} />
+                          {address.phone}
+                        </p>
+                      </div>
+
+                      <div className="flex items-start gap-2 text-sm leading-6 text-gray-600">
+                        <MapPin
+                          size={16}
+                          className="mt-1 shrink-0 text-[#16852B]"
+                        />
+                        <p>
+                          {address.address}, {address.area},{" "}
+                          {address.city} - {address.postalCode}
+                        </p>
+                      </div>
+                    </div>
+
+                    {address.isDefault && (
+                      <div className="mt-5 flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2.5 text-xs font-medium text-[#16852B]">
+                        <CheckCircle2 size={15} />
+                        This is your default delivery address
+                      </div>
+                    )}
+
+                    {actionLoading === address.id && (
+                      <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-white/60">
+                        <div className="h-7 w-7 animate-spin rounded-full border-3 border-green-100 border-t-[#16852B]" />
+                      </div>
+                    )}
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-gray-200 bg-white px-5 py-16 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-green-50 text-[#16852B]">
+              <MapPinned size={30} />
+            </div>
+            <h3 className="mt-5 text-lg font-bold text-gray-900">
+              No addresses saved yet
+            </h3>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-gray-500">
+              Add your delivery address to make your next grocery order
+              easier and faster.
+            </p>
+            <button
+              onClick={openAddModal}
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#16852B] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#116d22]"
+            >
+              <Plus size={17} />
+              Add Your First Address
+            </button>
+          </div>
+        )}
       </div>
 
       <AnimatePresence>
         {isModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/50 p-4 backdrop-blur-sm"
-            onClick={() => setIsModalOpen(false)}
-          >
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4 backdrop-blur-[2px]">
             <motion.div
-              initial={{ opacity: 0, y: 20, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20, scale: 0.97 }}
-              onClick={(event) => event.stopPropagation()}
-              className="my-auto w-full max-w-xl rounded-2xl bg-white shadow-2xl"
+              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 15 }}
+              className="my-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl sm:p-7"
             >
-              <div className="flex items-center justify-between border-b border-gray-100 p-5 sm:p-6">
+              <div className="mb-6 flex items-center justify-between">
                 <div>
                   <h2 className="text-xl font-bold text-gray-900">
-                    {editingId !== null ? "Edit Address" : "Add New Address"}
+                    {editingId ? "Edit Address" : "Add New Address"}
                   </h2>
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="mt-1 text-sm text-gray-500">
                     Enter your delivery details below.
                   </p>
                 </div>
+
                 <button
                   onClick={() => setIsModalOpen(false)}
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition hover:bg-red-50 hover:text-red-500"
+                  disabled={submitting}
+                  className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
                   aria-label="Close modal"
                 >
-                  <X size={19} />
+                  <X size={20} />
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-5 p-5 sm:p-6">
+              <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <label className="mb-2 block text-sm font-semibold text-gray-700">
-                    Address Type
+                    Address Label
                   </label>
-                  <div className="grid grid-cols-3 gap-3">
-                    {[
-                      { value: "Home", icon: Home },
-                      { value: "Office", icon: BriefcaseBusiness },
-                      { value: "Other", icon: MapPinned },
-                    ].map((item) => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={item.value}
-                          type="button"
-                          onClick={() =>
-                            setForm((current) => ({
-                              ...current,
-                              label: item.value,
-                            }))
-                          }
-                          className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-xs font-semibold transition ${
-                            form.label === item.value
-                              ? "border-[#16852B] bg-green-50 text-[#16852B]"
-                              : "border-gray-200 text-gray-500 hover:border-green-200"
-                          }`}
-                        >
-                          <Icon size={20} />
-                          {item.value}
-                        </button>
-                      );
-                    })}
+                  <div className="grid grid-cols-3 gap-2">
+                    {(["Home", "Office", "Other"] as const).map(
+                      (label) => {
+                        const Icon =
+                          label === "Home"
+                            ? Home
+                            : label === "Office"
+                              ? BriefcaseBusiness
+                              : MapPinned;
+
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            onClick={() =>
+                              setForm((prev) => ({ ...prev, label }))
+                            }
+                            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold transition ${
+                              form.label === label
+                                ? "border-[#16852B] bg-green-50 text-[#16852B]"
+                                : "border-gray-200 text-gray-500 hover:border-green-200"
+                            }`}
+                          >
+                            <Icon size={16} />
+                            {label}
+                          </button>
+                        );
+                      },
+                    )}
                   </div>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
-                      Receiver Name
+                      Full Name
                     </label>
                     <input
-                      required
+                      type="text"
                       value={form.name}
-                      onChange={(event) =>
-                        setForm({ ...form, name: event.target.value })
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          name: e.target.value,
+                        }))
                       }
                       placeholder="Enter full name"
-                      className="h-12 w-full rounded-xl border border-gray-200 px-4 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
+                      required
+                      maxLength={80}
+                      className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
                     />
                   </div>
 
@@ -533,14 +529,18 @@ export default function CustomerAddressesPage() {
                       Phone Number
                     </label>
                     <input
-                      required
                       type="tel"
                       value={form.phone}
-                      onChange={(event) =>
-                        setForm({ ...form, phone: event.target.value })
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          phone: e.target.value,
+                        }))
                       }
-                      placeholder="+880 1XXX-XXXXXX"
-                      className="h-12 w-full rounded-xl border border-gray-200 px-4 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
+                      placeholder="01XXXXXXXXX"
+                      required
+                      maxLength={20}
+                      className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
                     />
                   </div>
                 </div>
@@ -550,30 +550,39 @@ export default function CustomerAddressesPage() {
                     Street Address
                   </label>
                   <textarea
-                    required
-                    rows={3}
                     value={form.address}
-                    onChange={(event) =>
-                      setForm({ ...form, address: event.target.value })
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        address: e.target.value,
+                      }))
                     }
-                    placeholder="House, road, building, apartment..."
-                    className="w-full resize-none rounded-xl border border-gray-200 p-4 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
+                    placeholder="House, road, street address"
+                    rows={2}
+                    required
+                    maxLength={300}
+                    className="w-full resize-none rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
                   />
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-2 block text-sm font-semibold text-gray-700">
-                      Area / Thana
+                      Area
                     </label>
                     <input
-                      required
+                      type="text"
                       value={form.area}
-                      onChange={(event) =>
-                        setForm({ ...form, area: event.target.value })
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          area: e.target.value,
+                        }))
                       }
-                      placeholder="Enter area"
-                      className="h-12 w-full rounded-xl border border-gray-200 px-4 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
+                      placeholder="Area"
+                      required
+                      maxLength={80}
+                      className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
                     />
                   </div>
 
@@ -582,13 +591,18 @@ export default function CustomerAddressesPage() {
                       City
                     </label>
                     <input
-                      required
+                      type="text"
                       value={form.city}
-                      onChange={(event) =>
-                        setForm({ ...form, city: event.target.value })
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          city: e.target.value,
+                        }))
                       }
-                      placeholder="Enter city"
-                      className="h-12 w-full rounded-xl border border-gray-200 px-4 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
+                      placeholder="City"
+                      required
+                      maxLength={80}
+                      className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
                     />
                   </div>
                 </div>
@@ -598,79 +612,90 @@ export default function CustomerAddressesPage() {
                     Postal Code
                   </label>
                   <input
-                    required
+                    type="text"
                     value={form.postalCode}
-                    onChange={(event) =>
-                      setForm({ ...form, postalCode: event.target.value })
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        postalCode: e.target.value,
+                      }))
                     }
-                    placeholder="Enter postal code"
-                    className="h-12 w-full rounded-xl border border-gray-200 px-4 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
+                    placeholder="Postal code"
+                    required
+                    maxLength={15}
+                    className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#16852B] focus:ring-2 focus:ring-green-100"
                   />
                 </div>
 
-                <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-5 sm:flex-row sm:justify-end">
+                <div className="flex gap-3 pt-3">
                   <button
                     type="button"
                     onClick={() => setIsModalOpen(false)}
-                    className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
+                    disabled={submitting}
+                    className="flex-1 rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
                   >
                     Cancel
                   </button>
+
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#16852B] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#0F5F24]"
+                    disabled={submitting}
+                    className="flex-1 rounded-xl bg-[#16852B] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#116d22] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <Check size={17} />
-                    {editingId !== null ? "Save Changes" : "Save Address"}
+                    {submitting
+                      ? "Saving..."
+                      : editingId
+                        ? "Update Address"
+                        : "Save Address"}
                   </button>
                 </div>
               </form>
             </motion.div>
-          </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
       <AnimatePresence>
-        {deleteId !== null && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
-            onClick={() => setDeleteId(null)}
-          >
+        {deleteId && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
             <motion.div
-              initial={{ opacity: 0, y: 15, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 15 }}
-              onClick={(event) => event.stopPropagation()}
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
               className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl"
             >
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-500">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-red-500">
                 <Trash2 size={25} />
               </div>
+
               <h3 className="mt-4 text-lg font-bold text-gray-900">
                 Delete Address?
               </h3>
+
               <p className="mt-2 text-sm leading-6 text-gray-500">
-                Are you sure you want to delete this saved delivery address?
+                Are you sure you want to delete this address? This action
+                cannot be undone.
               </p>
+
               <div className="mt-6 flex gap-3">
                 <button
                   onClick={() => setDeleteId(null)}
-                  className="flex-1 rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50"
+                  disabled={actionLoading === deleteId}
+                  className="flex-1 rounded-xl border border-gray-200 px-4 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
                 >
                   Cancel
                 </button>
+
                 <button
                   onClick={handleDelete}
-                  className="flex-1 rounded-xl bg-red-500 px-4 py-3 text-sm font-bold text-white transition hover:bg-red-600"
+                  disabled={actionLoading === deleteId}
+                  className="flex-1 rounded-xl bg-red-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-red-600 disabled:opacity-60"
                 >
-                  Delete
+                  {actionLoading === deleteId ? "Deleting..." : "Delete"}
                 </button>
               </div>
             </motion.div>
-          </motion.div>
+          </div>
         )}
       </AnimatePresence>
     </div>

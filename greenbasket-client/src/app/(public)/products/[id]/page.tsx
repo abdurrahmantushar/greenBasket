@@ -21,7 +21,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { api } from "@/lib/axios";
-
+import { useCart } from "@/components/cart/cart-context";
+import { toast } from "sonner";
 type Category = {
   _id: string;
   name: string;
@@ -62,7 +63,8 @@ type ProductsResponse = {
 
 export default function ProductDetailsPage() {
   const params = useParams<{ id: string }>();
-
+  const { addItem } = useCart();
+const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [product, setProduct] = useState<Product | null>(null);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
   const [quantity, setQuantity] = useState(1);
@@ -134,6 +136,39 @@ export default function ProductDetailsPage() {
     : 0;
 
   const oldPrice = product?.price || 0;
+
+  const handleAddToCart = async () => {
+  if (!product || product.stock <= 0) {
+    toast.error("This product is out of stock");
+    return;
+  }
+
+  try {
+    setIsAddingToCart(true);
+
+    await addItem(
+      {
+        id: product._id,
+        name: product.name,
+        category: categoryName,
+        image: product.images?.[0] || "",
+        price: discountedPrice,
+        oldPrice: product.price,
+        unit: product.unit,
+        stock: product.stock,
+      },
+      quantity,
+    );
+
+    toast.success(`${product.name} added to cart`);
+  } catch (error) {
+    toast.error(
+      error instanceof Error ? error.message : "Failed to add product to cart",
+    );
+  } finally {
+    setIsAddingToCart(false);
+  }
+};
 
   if (loading) {
     return (
@@ -359,15 +394,19 @@ export default function ProductDetailsPage() {
                 </button>
               </div>
 
-              <button
-                type="button"
-                disabled
-                title="Cart integration pending"
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-[#16852B]/40 bg-gray-50 px-5 text-sm font-bold text-[#16852B]/60"
-              >
-                <ShoppingCart size={18} />
-                Add to Cart
-              </button>
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={isAddingToCart || product.stock <= 0}
+              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#16852B] px-5 text-sm font-bold text-white transition hover:bg-[#0F5F24] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <ShoppingCart size={18} />
+              {isAddingToCart
+                ? "Adding..."
+                : product.stock <= 0
+                  ? "Out of Stock"
+                  : "Add to Cart"}
+            </button>
 
               <button
                 type="button"
@@ -379,10 +418,6 @@ export default function ProductDetailsPage() {
                 <ArrowRight size={17} />
               </button>
             </div>
-
-            <p className="mt-3 text-xs text-gray-400">
-              Cart and checkout integration will be connected separately.
-            </p>
 
             <div className="mt-8 grid grid-cols-3 gap-3 border-t border-gray-100 pt-7">
               <div className="text-center">
