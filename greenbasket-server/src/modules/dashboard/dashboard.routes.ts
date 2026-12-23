@@ -23,3 +23,10 @@ dashboardRoutes.get(
   validate(dashboardQuerySchema),
   dashboardController.getAdminDashboard,
 );
+
+dashboardRoutes.get(
+  "/manager",
+  authorizeRoles("manager"),
+  validate(dashboardQuerySchema),
+  dashboardController.getManagerDashboard,
+);

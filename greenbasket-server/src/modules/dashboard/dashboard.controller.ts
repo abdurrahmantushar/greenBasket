@@ -15,6 +15,18 @@ const allowedPeriods: DashboardPeriod[] = [
   "Monthly",
 ];
 
+const getPeriod = (period: unknown): DashboardPeriod => {
+  if (
+    period !== undefined &&
+    (typeof period !== "string" ||
+      !allowedPeriods.includes(period as DashboardPeriod))
+  ) {
+    throw new ApiError(400, "Invalid dashboard reporting period");
+  }
+
+  return (period as DashboardPeriod) || "Daily";
+};
+
 export const dashboardController = {
   getAdminDashboard: asyncHandler(
     async (req: Request, res: Response) => {
@@ -22,24 +34,39 @@ export const dashboardController = {
         throw new ApiError(403, "Admin access required");
       }
 
-      const period = req.query.period;
-
-      if (
-        period !== undefined &&
-        (typeof period !== "string" ||
-          !allowedPeriods.includes(period as DashboardPeriod))
-      ) {
-        throw new ApiError(400, "Invalid dashboard reporting period");
-      }
-
       const result = await dashboardService.getAdminDashboard(
-        (period as DashboardPeriod) || "Daily",
+        getPeriod(req.query.period),
       );
 
       return res.status(200).json(
         ApiResponse.success(
           200,
           "Admin dashboard data retrieved successfully",
+          result,
+        ),
+      );
+    },
+  ),
+
+  getManagerDashboard: asyncHandler(
+    async (req: Request, res: Response) => {
+      if (
+        !req.user ||
+        req.user.role !== "manager" ||
+        typeof req.user.id !== "string"
+      ) {
+        throw new ApiError(403, "Manager access required");
+      }
+
+      const result = await dashboardService.getManagerDashboard(
+        req.user.id,
+        getPeriod(req.query.period),
+      );
+
+      return res.status(200).json(
+        ApiResponse.success(
+          200,
+          "Manager dashboard data retrieved successfully",
           result,
         ),
       );
