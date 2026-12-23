@@ -10,7 +10,7 @@ import {
   updateUserRoleSchema,
 } from "./user.validation.js";
 import { userController } from "./users.controller.js";
-
+import { upload } from "../../middlewares/upload.middleware.js";
 export const userRoutes = Router();
 
 userRoutes.use(authenticate);
@@ -36,7 +36,11 @@ userRoutes.patch(
 );
 
 userRoutes.get("/profile", userController.getProfile);
-
+userRoutes.post(
+  "/profile/image",
+  upload.single("image"),
+  userController.uploadProfileImage,
+);
 userRoutes.patch(
   "/profile",
   validate(updateProfileSchema),

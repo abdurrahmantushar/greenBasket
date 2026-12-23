@@ -1032,4 +1032,118 @@ export const dashboardService = {
     topProducts,
   };
 },
+
+async getCustomerDashboard(userId: string) {
+  if (!userId) {
+    throw new Error("Customer ID is required");
+  }
+
+  const filter = { userId: String(userId) };
+
+  const [
+    totalOrders,
+    pendingOrders,
+    processingOrders,
+    outForDeliveryOrders,
+    completedOrders,
+    cancelledOrders,
+    recentOrders,
+    spendingResult,
+  ] = await Promise.all([
+    Order.countDocuments(filter),
+
+    Order.countDocuments({
+      ...filter,
+      orderStatus: "pending",
+    }),
+
+    Order.countDocuments({
+      ...filter,
+      orderStatus: {
+        $in: ["confirmed", "processing", "ready_for_delivery"],
+      },
+    }),
+
+    Order.countDocuments({
+      ...filter,
+      orderStatus: "out_for_delivery",
+    }),
+
+    Order.countDocuments({
+      ...filter,
+      orderStatus: "delivered",
+    }),
+
+    Order.countDocuments({
+      ...filter,
+      orderStatus: "cancelled",
+    }),
+
+    Order.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean(),
+
+    Order.aggregate<{ total: number }>([
+      {
+        $match: {
+          ...filter,
+          $or: [
+            { paymentStatus: "paid" },
+            {
+              paymentMethod: "cod",
+              orderStatus: "delivered",
+            },
+          ],
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: "$totalAmount" },
+        },
+      },
+    ]),
+  ]);
+
+  return {
+    generatedAt: new Date(),
+    stats: {
+      totalOrders,
+      pendingOrders,
+      processingOrders,
+      outForDeliveryOrders,
+      completedOrders,
+      cancelledOrders,
+      totalSpent: Number(spendingResult[0]?.total || 0),
+    },
+    recentOrders: recentOrders.map((order) => ({
+      id: `#${order.orderNumber}`,
+      orderId: String(order._id),
+      date: formatDate(order.createdAt),
+  items: order.items.reduce(
+    (total: number, item: { quantity: number }) =>
+      total + Number(item.quantity || 0),
+    0,
+  ),
+      amount: Number(order.totalAmount || 0),
+      paymentMethod:
+        order.paymentMethod === "cod"
+          ? "Cash on Delivery"
+          : "SSLCommerz",
+      paymentStatus: order.paymentStatus,
+      status:
+        order.orderStatus === "delivered"
+          ? "Delivered"
+          : order.orderStatus
+              .split("_")
+              .map(
+                (part: string) =>
+                  part.charAt(0).toUpperCase() + part.slice(1),
+              )
+              .join(" "),
+    })),
+  };
+},
+
 };

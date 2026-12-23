@@ -72,4 +72,28 @@ export const dashboardController = {
       );
     },
   ),
+
+  getCustomerDashboard: asyncHandler(
+    async (req: Request, res: Response) => {
+      if (
+        !req.user ||
+        req.user.role !== "customer" ||
+        typeof req.user.id !== "string"
+      ) {
+        throw new ApiError(403, "Customer access required");
+      }
+
+      const result = await dashboardService.getCustomerDashboard(
+        req.user.id,
+      );
+
+      return res.status(200).json(
+        ApiResponse.success(
+          200,
+          "Customer dashboard data retrieved successfully",
+          result,
+        ),
+      );
+    },
+  ),
 };

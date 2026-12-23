@@ -30,3 +30,9 @@ dashboardRoutes.get(
   validate(dashboardQuerySchema),
   dashboardController.getManagerDashboard,
 );
+
+dashboardRoutes.get(
+  "/customer",
+  authorizeRoles("customer"),
+  dashboardController.getCustomerDashboard,
+);

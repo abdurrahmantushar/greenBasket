@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { ApiError } from "../../utils/ApiError.js";
 import { User } from "./user.model.js";
 import { Store } from "../stores/store.model.js";
+import { uploadImageCloudinary } from "../../config/cloudinary.js";
 
 type UserRole = "admin" | "manager" | "customer";
 
@@ -190,4 +191,40 @@ export const userService = {
 
     return user;
   },
+
+  async uploadProfileImage(
+  userId: string,
+  file: Express.Multer.File,
+) {
+  if (!mongoose.isValidObjectId(userId)) {
+    throw new ApiError(400, "Invalid user ID");
+  }
+
+  if (!file) {
+    throw new ApiError(400, "Profile image is required");
+  }
+
+  const user = await User.findById(userId);
+
+  if (!user) {
+    throw new ApiError(404, "User not found");
+  }
+
+  const uploadedImage = await uploadImageCloudinary(
+    file,
+    "GreenBasket/profiles",
+  );
+
+  const updatedUser = await User.findByIdAndUpdate(
+    userId,
+    { $set: { image: uploadedImage.secure_url } },
+    { returnDocument: "after", runValidators: true },
+  ).select("-password -__v");
+
+  if (!updatedUser) {
+    throw new ApiError(404, "User not found");
+  }
+
+  return updatedUser;
+},
 };

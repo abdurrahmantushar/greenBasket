@@ -49,6 +49,28 @@ export const userController = {
     );
   }),
 
+  uploadProfileImage: asyncHandler(async (req: Request, res: Response) => {
+  const user = getAuthenticatedUser(req);
+
+  const file = req.file;
+
+  if (!file) {
+    throw new ApiError(400, "Profile image is required");
+  }
+
+  const profile = await userService.uploadProfileImage(
+    user.id,
+    file,
+  );
+
+  return res.status(200).json(
+    ApiResponse.success(
+      200,
+      "Profile image uploaded successfully",
+      profile,
+    ),
+  );
+}),
   getManagers: asyncHandler(async (_req: Request, res: Response) => {
     const managers = await userService.getManagers();
 
