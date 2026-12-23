@@ -10,12 +10,10 @@ import {
   Heart,
   ShoppingCart,
   UserRound,
-  MapPin,
   ChevronDown,
   Menu,
   X,
   Gift,
-  Truck,
   Leaf,
   LayoutDashboard,
   Package,
@@ -27,6 +25,7 @@ import {
   UserCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+
 import CartDrawer from "@/components/cart/cart-drawer";
 import { useCart } from "@/components/cart/cart-context";
 import { useSession, signOut } from "@/lib/auth-client";
@@ -34,14 +33,15 @@ import {
   categoryService,
   type Category,
 } from "@/services/category.service";
+import {
+  wishlistService,
+  WISHLIST_UPDATED_EVENT,
+} from "@/services/wishlist.service";
 
 const navLinks = [
   { name: "Home", href: "/" },
   { name: "Shop", href: "/shop" },
-  { name: "Stores", href: "/" },
-  { name: "Deals", href: "/shop" },
-  { name: "About Us", href: "/" },
-  { name: "Contact Us", href: "/" },
+  { name: "Deals", href: "/deals" },
 ];
 
 const roleNavigation = {
@@ -81,39 +81,10 @@ export default function Navbar() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [wishlistCount, setWishlistCount] = useState(0);
 
   const { itemCount } = useCart();
   const { data: session, isPending } = useSession();
-
-  useEffect(() => {
-    let active = true;
-
-    const fetchCategories = async () => {
-      try {
-        const result = await categoryService.getAllCategories();
-
-        if (active) {
-          setCategories(result);
-        }
-      } catch (error) {
-        console.error("Failed to load categories:", error);
-
-        if (active) {
-          setCategories([]);
-        }
-      } finally {
-        if (active) {
-          setCategoriesLoading(false);
-        }
-      }
-    };
-
-    fetchCategories();
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const user = session?.user;
 
@@ -138,6 +109,83 @@ export default function Navbar() {
 
   const dashboardLinks = roleNavigation[role];
 
+  useEffect(() => {
+    let active = true;
+
+    const fetchCategories = async () => {
+      try {
+        const result = await categoryService.getAllCategories();
+
+        if (active) {
+          setCategories(result.filter((category) => category.isActive));
+        }
+      } catch {
+        if (active) {
+          setCategories([]);
+        }
+      } finally {
+        if (active) {
+          setCategoriesLoading(false);
+        }
+      }
+    };
+
+    fetchCategories();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+useEffect(() => {
+  let active = true;
+
+  const fetchWishlistCount = async () => {
+    if (isPending) return;
+
+    if (!user || role !== "customer") {
+      setWishlistCount(0);
+      return;
+    }
+
+    try {
+      const result = await wishlistService.getWishlist();
+
+      if (active) {
+        setWishlistCount(result.total);
+      }
+    } catch {
+      if (active) {
+        setWishlistCount(0);
+      }
+    }
+  };
+
+  const handleWishlistUpdate = (event: Event) => {
+    const customEvent = event as CustomEvent<{ total: number }>;
+
+    if (typeof customEvent.detail?.total === "number") {
+      setWishlistCount(customEvent.detail.total);
+    }
+  };
+
+  fetchWishlistCount();
+
+  window.addEventListener(
+    WISHLIST_UPDATED_EVENT,
+    handleWishlistUpdate,
+  );
+
+  return () => {
+    active = false;
+
+    window.removeEventListener(
+      WISHLIST_UPDATED_EVENT,
+      handleWishlistUpdate,
+    );
+  };
+}, [user?.email, isPending, role]);
+
   const handleLogout = async () => {
     if (loggingOut) return;
 
@@ -147,6 +195,7 @@ export default function Navbar() {
       await signOut();
       setProfileOpen(false);
       setMobileMenuOpen(false);
+      setWishlistCount(0);
       toast.success("Logged out successfully.");
       router.push("/");
       router.refresh();
@@ -204,7 +253,7 @@ export default function Navbar() {
       <div className="bg-[#16852B] px-4 py-2 text-center text-xs font-medium text-white sm:text-sm">
         <div className="flex items-center justify-center gap-2">
           <Leaf size={15} />
-          <span>Free Delivery on orders over ৳999</span>
+          <span>Free Delivery on Your First Order</span>
           <span className="hidden sm:inline">•</span>
           <span className="hidden sm:inline">
             Fresh Groceries, Happy Life
@@ -268,7 +317,7 @@ export default function Navbar() {
               <input
                 type="search"
                 name="search"
-                placeholder="Search for products, categories or stores..."
+                placeholder="Search for products..."
                 className="h-full min-w-0 flex-1 px-5 text-base text-gray-700 outline-none placeholder:text-gray-400"
               />
 
@@ -284,7 +333,7 @@ export default function Navbar() {
 
           <div className="hidden items-center gap-8 md:flex">
             <Link
-              href="/shop"
+              href="/shop?sort=discount"
               className="flex flex-col items-center gap-1.5 text-gray-700 transition hover:text-green-700"
             >
               <Gift size={24} />
@@ -298,9 +347,11 @@ export default function Navbar() {
                   className="relative flex flex-col items-center gap-1.5 text-gray-700 transition hover:text-green-700"
                 >
                   <Heart size={24} />
-                  <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-green-700 px-1 text-[11px] text-white">
-                    0
-                  </span>
+                  {wishlistCount > 0 && (
+                    <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-green-700 px-1 text-[11px] text-white">
+                      {wishlistCount > 99 ? "99+" : wishlistCount}
+                    </span>
+                  )}
                   <span className="text-sm font-medium">Wishlist</span>
                 </Link>
 
@@ -311,9 +362,11 @@ export default function Navbar() {
                   className="relative flex flex-col items-center gap-1.5 text-gray-700 transition hover:text-green-700"
                 >
                   <ShoppingCart size={24} />
-                  <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-green-700 px-1 text-[11px] text-white">
-                    {itemCount}
-                  </span>
+                  {itemCount > 0 && (
+                    <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-green-700 px-1 text-[11px] text-white">
+                      {itemCount > 99 ? "99+" : itemCount}
+                    </span>
+                  )}
                   <span className="text-sm font-medium">Cart</span>
                 </button>
               </>
@@ -347,7 +400,7 @@ export default function Navbar() {
                       {userName}
                     </p>
                     <p className="text-[10px] font-semibold capitalize text-[#16852B]">
-                      {role.replace("-", " ")}
+                      {role}
                     </p>
                   </div>
 
@@ -469,18 +522,6 @@ export default function Navbar() {
               ))}
             </nav>
           </div>
-
-          <button
-            type="button"
-            className="flex items-center gap-2 text-sm text-gray-700 transition hover:text-green-700"
-          >
-            <MapPin size={18} className="text-green-700" />
-            <span>Deliver to</span>
-            <span className="font-semibold text-green-700">
-              Select Location
-            </span>
-            <ChevronDown size={14} />
-          </button>
         </div>
 
         {mobileMenuOpen && (
@@ -607,7 +648,7 @@ export default function Navbar() {
                       className="flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm font-medium text-green-800"
                     >
                       <Heart size={18} />
-                      Wishlist
+                      Wishlist ({wishlistCount})
                     </Link>
 
                     <button
@@ -654,11 +695,11 @@ export default function Navbar() {
                 </Link>
 
                 <Link
-                  href="/shop"
+                  href="/shop?sort=discount"
                   onClick={closeMobileMenu}
                   className="col-span-2 flex items-center justify-center gap-2 rounded-lg bg-green-50 p-3 text-sm font-medium text-green-800"
                 >
-                  <Truck size={18} />
+                  <Gift size={18} />
                   Deals
                 </Link>
               </div>

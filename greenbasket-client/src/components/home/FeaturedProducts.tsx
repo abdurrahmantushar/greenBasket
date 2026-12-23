@@ -4,13 +4,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, Heart, ShoppingCart, Star } from "lucide-react";
+import { toast } from "sonner";
+import {
+  ArrowRight,
+  Heart,
+  ShoppingCart,
+  Star,
+} from "lucide-react";
 import { productService, type Product } from "@/services/product.service";
+import { wishlistService } from "@/services/wishlist.service";
 
 export default function FeaturedProducts() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [wishlistLoading, setWishlistLoading] = useState<string[]>([]);
 
   useEffect(() => {
     const fetchFeaturedProducts = async () => {
@@ -38,6 +47,60 @@ export default function FeaturedProducts() {
 
     fetchFeaturedProducts();
   }, []);
+
+  useEffect(() => {
+    const fetchWishlist = async () => {
+      try {
+        const response = await wishlistService.getWishlist();
+
+        setWishlistIds(
+          response.products.map((product) => product._id),
+        );
+      } catch {
+        setWishlistIds([]);
+      }
+    };
+
+    fetchWishlist();
+  }, []);
+
+  const toggleWishlist = async (productId: string) => {
+    if (wishlistLoading.includes(productId)) return;
+
+    try {
+      setWishlistLoading((current) => [...current, productId]);
+
+      if (wishlistIds.includes(productId)) {
+        const response =
+          await wishlistService.removeFromWishlist(productId);
+
+        setWishlistIds(
+          response.products.map((product) => product._id),
+        );
+
+        toast.success("Removed from wishlist.");
+      } else {
+        const response =
+          await wishlistService.addToWishlist(productId);
+
+        setWishlistIds(
+          response.products.map((product) => product._id),
+        );
+
+        toast.success("Added to wishlist!");
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to update wishlist.",
+      );
+    } finally {
+      setWishlistLoading((current) =>
+        current.filter((id) => id !== productId),
+      );
+    }
+  };
 
   return (
     <section className="mx-auto max-w-[1650px] px-4 py-12 sm:px-6 lg:px-8">
@@ -102,6 +165,8 @@ export default function FeaturedProducts() {
                 : product.price;
 
             const image = product.images?.[0];
+            const isWishlisted = wishlistIds.includes(product._id);
+            const isWishlistLoading = wishlistLoading.includes(product._id);
 
             return (
               <div
@@ -117,12 +182,32 @@ export default function FeaturedProducts() {
 
                   <button
                     type="button"
-                    disabled
-                    aria-label={`Save ${product.name} to wishlist (coming soon)`}
-                    title="Wishlist coming soon"
-                    className="absolute right-3 top-3 z-10 flex size-8 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm"
+                    onClick={() => toggleWishlist(product._id)}
+                    disabled={isWishlistLoading}
+                    aria-label={
+                      isWishlisted
+                        ? `Remove ${product.name} from wishlist`
+                        : `Add ${product.name} to wishlist`
+                    }
+                    title={
+                      isWishlisted
+                        ? "Remove from wishlist"
+                        : "Add to wishlist"
+                    }
+                    className={`absolute right-3 top-3 z-10 flex size-8 items-center justify-center rounded-full bg-white shadow-sm transition hover:scale-110 disabled:cursor-wait disabled:opacity-50 ${
+                      isWishlisted
+                        ? "text-[#16852B]"
+                        : "text-gray-400 hover:text-[#16852B]"
+                    }`}
                   >
-                    <Heart size={17} />
+                    {isWishlistLoading ? (
+                      <span className="size-4 animate-spin rounded-full border-2 border-gray-300 border-t-[#16852B]" />
+                    ) : (
+                      <Heart
+                        size={17}
+                        className={isWishlisted ? "fill-current" : ""}
+                      />
+                    )}
                   </button>
 
                   <Link

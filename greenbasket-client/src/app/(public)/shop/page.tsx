@@ -27,6 +27,7 @@ import {
   categoryService,
   type Category,
 } from "@/services/category.service";
+import { wishlistService } from "@/services/wishlist.service";
 import { useCart } from "@/components/cart/cart-context";
 
 const fallbackImage = "/images/products/product-placeholder.png";
@@ -54,6 +55,7 @@ function ShopContent() {
   const [page, setPage] = useState(1);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [wishlist, setWishlist] = useState<string[]>([]);
+  const [wishlistLoading, setWishlistLoading] = useState<string | null>(null);
   const [mobileFilter, setMobileFilter] = useState(false);
   const [loading, setLoading] = useState(true);
   const [addingProduct, setAddingProduct] = useState<string | null>(null);
@@ -70,6 +72,19 @@ function ShopContent() {
     };
 
     loadCategories();
+  }, []);
+
+  useEffect(() => {
+    const loadWishlist = async () => {
+      try {
+        const result = await wishlistService.getWishlist();
+        setWishlist(result.products.map((product) => product._id));
+      } catch {
+        setWishlist([]);
+      }
+    };
+
+    loadWishlist();
   }, []);
 
   useEffect(() => {
@@ -145,12 +160,34 @@ function ShopContent() {
     setPage(1);
   };
 
-  const toggleWishlist = (id: string) => {
-    setWishlist((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id],
-    );
+  const toggleWishlist = async (productId: string) => {
+    if (wishlistLoading) return;
+
+    setWishlistLoading(productId);
+
+    try {
+      const alreadyInWishlist = wishlist.includes(productId);
+
+      const result = alreadyInWishlist
+        ? await wishlistService.removeFromWishlist(productId)
+        : await wishlistService.addToWishlist(productId);
+
+      setWishlist(result.products.map((product) => product._id));
+
+      toast.success(
+        alreadyInWishlist
+          ? "Removed from wishlist"
+          : "Added to wishlist",
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to update wishlist",
+      );
+    } finally {
+      setWishlistLoading(null);
+    }
   };
 
   const handleAddToCart = async (product: Product) => {
@@ -163,8 +200,7 @@ function ShopContent() {
 
     try {
       const discount = product.discount || 0;
-      const finalPrice =
-        product.price * (1 - discount / 100);
+      const finalPrice = product.price * (1 - discount / 100);
 
       await addItem(
         {
@@ -486,6 +522,9 @@ function ShopContent() {
                   const finalPrice =
                     product.price * (1 - discount / 100);
                   const image = product.images?.[0] || fallbackImage;
+                  const isWishlisted = wishlist.includes(product._id);
+                  const isWishlistLoading =
+                    wishlistLoading === product._id;
 
                   return (
                     <article
@@ -524,13 +563,23 @@ function ShopContent() {
                         <button
                           type="button"
                           onClick={() => toggleWishlist(product._id)}
-                          aria-label="Toggle wishlist"
-                          className="absolute right-3 top-3 z-10 flex size-9 items-center justify-center rounded-full bg-white shadow-sm transition hover:scale-110"
+                          disabled={isWishlistLoading}
+                          aria-label={
+                            isWishlisted
+                              ? "Remove from wishlist"
+                              : "Add to wishlist"
+                          }
+                          title={
+                            isWishlisted
+                              ? "Remove from wishlist"
+                              : "Add to wishlist"
+                          }
+                          className="absolute right-3 top-3 z-10 flex size-9 items-center justify-center rounded-full bg-white shadow-sm transition hover:scale-110 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <Heart
                             size={17}
                             className={
-                              wishlist.includes(product._id)
+                              isWishlisted
                                 ? "fill-red-500 text-red-500"
                                 : "text-gray-500"
                             }
