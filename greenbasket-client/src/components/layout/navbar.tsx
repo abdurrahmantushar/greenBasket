@@ -333,7 +333,7 @@ useEffect(() => {
 
           <div className="hidden items-center gap-8 md:flex">
             <Link
-              href="/shop?sort=discount"
+              href="/deals"
               className="flex flex-col items-center gap-1.5 text-gray-700 transition hover:text-green-700"
             >
               <Gift size={24} />
