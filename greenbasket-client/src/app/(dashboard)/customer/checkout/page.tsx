@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -16,6 +16,11 @@ import {
   ShieldCheck,
   Truck,
   PackageCheck,
+  Plus,
+  CheckCircle2,
+  Home,
+  BriefcaseBusiness,
+  MapPinned,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/components/cart/cart-context";
@@ -24,6 +29,10 @@ import {
   type CreateOrderData,
   type PaymentMethod,
 } from "@/services/order.service";
+import {
+  addressService,
+  type Address,
+} from "@/services/address.service";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -40,34 +49,78 @@ export default function CheckoutPage() {
   } = useCart();
 
   const [loading, setLoading] = useState(false);
+  const [addressLoading, setAddressLoading] = useState(true);
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>("cod");
 
-  const [formData, setFormData] = useState({
-    name: "",
-    phone: "",
-    address: "",
-    city: "",
-    postalCode: "",
-    note: "",
-  });
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchAddresses = async () => {
+      try {
+        setAddressLoading(true);
+
+        const data = await addressService.getAllAddresses();
+
+        if (!isMounted) return;
+
+        setAddresses(data);
+
+        const defaultAddress = data.find(
+          (address) => address.isDefault,
+        );
+
+        setSelectedAddressId(
+          defaultAddress?._id || data[0]?._id || "",
+        );
+      } catch (error) {
+        if (!isMounted) return;
+
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Failed to load delivery addresses.",
+        );
+      } finally {
+        if (isMounted) {
+          setAddressLoading(false);
+        }
+      }
+    };
+
+    fetchAddresses();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const selectedAddress = addresses.find(
+    (address) => address._id === selectedAddressId,
+  );
+
+  const handleCheckout = async (
+    e: React.FormEvent<HTMLFormElement>,
   ) => {
-    const { name, value } = e.target;
-
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
-  const handleCheckout = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (items.length === 0) {
       toast.error("Your cart is empty.");
+      return;
+    }
+
+    if (addressLoading) {
+      toast.error("Please wait while we load your addresses.");
+      return;
+    }
+
+    if (!selectedAddress) {
+      toast.error("Please select a delivery address.");
       return;
     }
 
@@ -76,29 +129,23 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (!formData.name.trim() || !formData.phone.trim() ||
-        !formData.address.trim() || !formData.city.trim()) {
-      toast.error("Please fill in all required delivery details.");
-      return;
-    }
-
     setLoading(true);
 
     try {
       const payload: CreateOrderData = {
         deliveryAddress: {
-          name: formData.name.trim(),
-          phone: formData.phone.trim(),
-          address: formData.address.trim(),
-          city: formData.city.trim(),
-          ...(formData.postalCode.trim()
-            ? { postalCode: formData.postalCode.trim() }
+          name: selectedAddress.fullName,
+          phone: selectedAddress.phone,
+          address: [selectedAddress.address, selectedAddress.area]
+            .filter(Boolean)
+            .join(", "),
+          city: selectedAddress.city,
+          ...(selectedAddress.postalCode
+            ? { postalCode: selectedAddress.postalCode }
             : {}),
         },
         paymentMethod,
-        ...(formData.note.trim()
-          ? { note: formData.note.trim() }
-          : {}),
+        ...(note.trim() ? { note: note.trim() } : {}),
       };
 
       const orders = await orderService.createOrder(payload);
@@ -115,7 +162,7 @@ export default function CheckoutPage() {
       toast.error(
         error instanceof Error
           ? error.message
-          : "Something went wrong while placing your order."
+          : "Something went wrong while placing your order.",
       );
     } finally {
       setLoading(false);
@@ -124,6 +171,21 @@ export default function CheckoutPage() {
 
   const inputClass =
     "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#16852B] focus:ring-2 focus:ring-[#16852B]/10";
+
+  const getAddressIcon = (label: Address["label"]) => {
+    switch (label) {
+      case "home":
+        return <Home size={19} />;
+      case "office":
+        return <BriefcaseBusiness size={19} />;
+      default:
+        return <MapPinned size={19} />;
+    }
+  };
+
+  const getAddressLabel = (label: Address["label"]) => {
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  };
 
   if (items.length === 0 && !loading) {
     return (
@@ -166,7 +228,7 @@ export default function CheckoutPage() {
             Complete Your Order
           </h1>
           <p className="mt-2 text-sm text-gray-500">
-            Provide your delivery information and choose your payment method.
+            Select your delivery address and choose your payment method.
           </p>
         </div>
 
@@ -174,132 +236,150 @@ export default function CheckoutPage() {
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
             <div className="space-y-6 lg:col-span-2">
               <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
-                <div className="mb-6 flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-[#16852B]">
-                    <MapPin size={21} />
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-green-50 text-[#16852B]">
+                      <MapPin size={21} />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-bold text-gray-900">
+                        Delivery Address
+                      </h2>
+                      <p className="text-xs text-gray-500">
+                        Where should we deliver your groceries?
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h2 className="text-lg font-bold text-gray-900">
-                      Delivery Address
-                    </h2>
-                    <p className="text-xs text-gray-500">
-                      Where should we deliver your groceries?
+
+                  <Link
+                    href="/customer/addresses"
+                    className="inline-flex items-center gap-2 rounded-lg border border-[#16852B]/20 px-3 py-2 text-xs font-semibold text-[#16852B] transition hover:bg-green-50"
+                  >
+                    <Plus size={15} />
+                    Add New Address
+                  </Link>
+                </div>
+
+                {addressLoading ? (
+                  <div className="flex min-h-40 flex-col items-center justify-center gap-3 text-gray-500">
+                    <Loader2
+                      size={27}
+                      className="animate-spin text-[#16852B]"
+                    />
+                    <p className="text-sm">Loading your saved addresses...</p>
+                  </div>
+                ) : addresses.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-gray-300 bg-gray-50 px-5 py-10 text-center">
+                    <MapPin
+                      size={32}
+                      className="mx-auto text-gray-400"
+                    />
+                    <h3 className="mt-3 font-bold text-gray-800">
+                      No Saved Address Found
+                    </h3>
+                    <p className="mt-2 text-sm text-gray-500">
+                      Please add a delivery address before placing your order.
                     </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="name"
-                      className="mb-2 block text-sm font-semibold text-gray-700"
+                    <Link
+                      href="/customer/addresses"
+                      className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#16852B] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#116D23]"
                     >
-                      Full Name <span className="text-red-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <User
-                        size={17}
-                        className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                      />
-                      <input
-                        id="name"
-                        name="name"
-                        value={formData.name}
-                        onChange={handleChange}
-                        placeholder="Enter your full name"
-                        className={`${inputClass} pl-11`}
-                        minLength={2}
-                        maxLength={80}
-                        required
-                      />
-                    </div>
+                      <Plus size={17} />
+                      Add Delivery Address
+                    </Link>
                   </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {addresses.map((address) => {
+                      const isSelected =
+                        selectedAddressId === address._id;
 
-                  <div>
-                    <label
-                      htmlFor="phone"
-                      className="mb-2 block text-sm font-semibold text-gray-700"
-                    >
-                      Phone Number <span className="text-red-500">*</span>
-                    </label>
-                    <div className="relative">
-                      <Phone
-                        size={17}
-                        className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"
-                      />
-                      <input
-                        id="phone"
-                        name="phone"
-                        type="tel"
-                        value={formData.phone}
-                        onChange={handleChange}
-                        placeholder="01XXXXXXXXX"
-                        className={`${inputClass} pl-11`}
-                        minLength={7}
-                        maxLength={20}
-                        required
-                      />
-                    </div>
-                  </div>
+                      return (
+                        <button
+                          key={address._id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedAddressId(address._id)
+                          }
+                          className={`relative rounded-xl border p-4 text-left transition ${
+                            isSelected
+                              ? "border-[#16852B] bg-green-50/70 ring-1 ring-[#16852B]"
+                              : "border-gray-200 hover:border-[#16852B]/50"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-2.5">
+                              <div
+                                className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                                  isSelected
+                                    ? "bg-[#16852B] text-white"
+                                    : "bg-gray-100 text-gray-500"
+                                }`}
+                              >
+                                {getAddressIcon(address.label)}
+                              </div>
 
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="address"
-                      className="mb-2 block text-sm font-semibold text-gray-700"
-                    >
-                      Street Address <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      id="address"
-                      name="address"
-                      value={formData.address}
-                      onChange={handleChange}
-                      placeholder="House, road, area and landmark"
-                      className={inputClass}
-                      minLength={5}
-                      maxLength={300}
-                      required
-                    />
-                  </div>
+                              <div>
+                                <p className="text-sm font-bold text-gray-900">
+                                  {getAddressLabel(address.label)}
+                                </p>
+                                {address.isDefault && (
+                                  <span className="mt-0.5 inline-block rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-700">
+                                    Default
+                                  </span>
+                                )}
+                              </div>
+                            </div>
 
-                  <div>
-                    <label
-                      htmlFor="city"
-                      className="mb-2 block text-sm font-semibold text-gray-700"
-                    >
-                      City <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      id="city"
-                      name="city"
-                      value={formData.city}
-                      onChange={handleChange}
-                      placeholder="Enter your city"
-                      className={inputClass}
-                      minLength={2}
-                      maxLength={80}
-                      required
-                    />
-                  </div>
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                                isSelected
+                                  ? "border-[#16852B] bg-[#16852B] text-white"
+                                  : "border-gray-300"
+                              }`}
+                            >
+                              {isSelected && (
+                                <CheckCircle2 size={14} />
+                              )}
+                            </span>
+                          </div>
 
-                  <div>
-                    <label
-                      htmlFor="postalCode"
-                      className="mb-2 block text-sm font-semibold text-gray-700"
-                    >
-                      Postal Code
-                    </label>
-                    <input
-                      id="postalCode"
-                      name="postalCode"
-                      value={formData.postalCode}
-                      onChange={handleChange}
-                      placeholder="Optional"
-                      className={inputClass}
-                      maxLength={20}
-                    />
+                          <div className="mt-4 space-y-2">
+                            <p className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+                              <User
+                                size={14}
+                                className="shrink-0 text-gray-400"
+                              />
+                              {address.fullName}
+                            </p>
+
+                            <p className="flex items-center gap-2 text-xs text-gray-600">
+                              <Phone
+                                size={14}
+                                className="shrink-0 text-gray-400"
+                              />
+                              {address.phone}
+                            </p>
+
+                            <p className="flex items-start gap-2 text-xs leading-5 text-gray-600">
+                              <MapPin
+                                size={14}
+                                className="mt-0.5 shrink-0 text-gray-400"
+                              />
+                              <span>
+                                {address.address}, {address.area},{" "}
+                                {address.city}
+                                {address.postalCode
+                                  ? ` - ${address.postalCode}`
+                                  : ""}
+                              </span>
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
-                </div>
+                )}
               </section>
 
               <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
@@ -392,8 +472,8 @@ export default function CheckoutPage() {
                 </h2>
                 <textarea
                   name="note"
-                  value={formData.note}
-                  onChange={handleChange}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
                   placeholder="Any special delivery instructions? (Optional)"
                   rows={3}
                   maxLength={500}
@@ -430,11 +510,13 @@ export default function CheckoutPage() {
                             {item.name}
                           </p>
                           <p className="mt-1 text-xs text-gray-500">
-                            {item.quantity} × ৳{item.price.toLocaleString()}
+                            {item.quantity} × ৳
+                            {item.price.toLocaleString()}
                           </p>
                         </div>
                         <p className="shrink-0 text-sm font-bold text-gray-900">
-                          ৳{(item.price * item.quantity).toLocaleString()}
+                          ৳
+                          {(item.price * item.quantity).toLocaleString()}
                         </p>
                       </div>
                     ))}
@@ -497,6 +579,8 @@ export default function CheckoutPage() {
                     disabled={
                       loading ||
                       items.length === 0 ||
+                      addressLoading ||
+                      !selectedAddress ||
                       deliveryLoading ||
                       hasPreviousOrder === null
                     }
