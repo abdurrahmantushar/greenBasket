@@ -1,6 +1,6 @@
+
 "use client";
 
-import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -10,32 +10,29 @@ import {
   Plus,
   Trash2,
   ShoppingBag,
-  Tag,
   Truck,
   ShieldCheck,
   Leaf,
   ShoppingCart,
   CheckCircle2,
-  TicketPercent,
+  Tag,
 } from "lucide-react";
 import { useCart } from "@/components/cart/cart-context";
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, subtotal, deliveryCharge, totalSavings, itemCount } = useCart();
-  const [coupon, setCoupon] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState(false);
+  const {
+    items,
+    updateQuantity,
+    removeItem,
+    subtotal,
+    deliveryCharge,
+    totalSavings,
+    itemCount,
+    deliveryLoading,
+    hasPreviousOrder,
+  } = useCart();
 
-  const discount = appliedCoupon ? Math.round(subtotal * 0.1) : 0;
-  const total = subtotal + deliveryCharge - discount;
-  const displayedSavings = totalSavings + discount;
-
-  const applyCoupon = () => {
-    if (coupon.trim().toUpperCase() === "GREEN10") {
-      setAppliedCoupon(true);
-    } else {
-      setAppliedCoupon(false);
-    }
-  };
+  const total = subtotal + deliveryCharge;
 
   return (
     <main className="min-h-screen bg-[#F7FAF5]">
@@ -48,7 +45,9 @@ export default function CartPage() {
               Home
             </Link>
             <span>/</span>
-            <span className="font-semibold text-[#16852B]">Shopping Cart</span>
+            <span className="font-semibold text-[#16852B]">
+              Shopping Cart
+            </span>
           </div>
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-5">
@@ -113,10 +112,7 @@ export default function CartPage() {
 
                 <div className="divide-y divide-gray-100">
                   {items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-4 sm:px-6 sm:py-6"
-                    >
+                    <div key={item.id} className="p-4 sm:px-6 sm:py-6">
                       <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_110px_120px_40px] sm:gap-4">
                         <div className="flex min-w-0 items-center gap-4">
                           <Link
@@ -257,10 +253,10 @@ export default function CartPage() {
                 </div>
                 <div>
                   <p className="text-sm font-bold text-gray-800">
-                    Free Delivery
+                    First Delivery Free
                   </p>
                   <p className="mt-1 text-xs text-gray-400">
-                    On orders over ৳1,000
+                    Enjoy free delivery on your first order.
                   </p>
                 </div>
               </div>
@@ -294,46 +290,6 @@ export default function CartPage() {
               </div>
 
               <div className="space-y-5 p-5 sm:p-6">
-                <div>
-                  <label className="mb-3 flex items-center gap-2 text-sm font-bold text-gray-800">
-                    <TicketPercent size={17} className="text-[#16852B]" />
-                    Have a Coupon?
-                  </label>
-
-                  <div className="flex gap-2">
-                    <input
-                      value={coupon}
-                      onChange={(event) => {
-                        setCoupon(event.target.value);
-                        setAppliedCoupon(false);
-                      }}
-                      placeholder="Enter coupon code"
-                      className="h-11 min-w-0 flex-1 rounded-lg border border-gray-200 px-3 text-sm outline-none transition placeholder:text-gray-400 focus:border-[#16852B] focus:ring-2 focus:ring-[#16852B]/10"
-                    />
-                    <button
-                      type="button"
-                      onClick={applyCoupon}
-                      disabled={items.length === 0 || !coupon.trim()}
-                      className="rounded-lg bg-[#EAF6E8] px-4 text-xs font-bold text-[#16852B] transition hover:bg-[#16852B] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Apply
-                    </button>
-                  </div>
-
-                  {appliedCoupon && (
-                    <p className="mt-2 flex items-center gap-1 text-xs font-semibold text-[#16852B]">
-                      <CheckCircle2 size={14} />
-                      GREEN10 applied! 10% discount added.
-                    </p>
-                  )}
-
-                  <p className="mt-2 text-[11px] text-gray-400">
-                    Try code: <span className="font-bold text-[#16852B]">GREEN10</span>
-                  </p>
-                </div>
-
-                <div className="border-t border-dashed border-gray-200" />
-
                 <div className="space-y-4 text-sm">
                   <div className="flex justify-between">
                     <span className="text-gray-500">Subtotal</span>
@@ -345,7 +301,15 @@ export default function CartPage() {
                   <div className="flex justify-between">
                     <span className="text-gray-500">Delivery Charge</span>
                     <span className="font-bold text-gray-800">
-                      {deliveryCharge === 0 ? (
+                      {deliveryLoading ? (
+                        <span className="text-xs text-gray-400">
+                          Checking...
+                        </span>
+                      ) : hasPreviousOrder === null ? (
+                        <span className="text-xs text-red-500">
+                          Unable to verify
+                        </span>
+                      ) : deliveryCharge === 0 ? (
                         <span className="text-[#16852B]">FREE</span>
                       ) : (
                         `৳${deliveryCharge}`
@@ -353,28 +317,15 @@ export default function CartPage() {
                     </span>
                   </div>
 
-                  {appliedCoupon && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Coupon Discount</span>
-                      <span className="font-bold text-[#16852B]">
-                        -৳{discount}
-                      </span>
-                    </div>
-                  )}
-
-                  {items.length > 0 && subtotal < 1000 && (
+                  {items.length > 0 && !deliveryLoading && (
                     <div className="rounded-lg bg-[#F2F8EF] p-3">
                       <div className="flex items-center gap-2 text-xs font-semibold text-[#16852B]">
                         <Truck size={15} />
-                        Add ৳{1000 - subtotal} more for free delivery!
-                      </div>
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-green-100">
-                        <div
-                          className="h-full rounded-full bg-[#16852B]"
-                          style={{
-                            width: `${Math.min((subtotal / 1000) * 100, 100)}%`,
-                          }}
-                        />
+                        {hasPreviousOrder === false
+                          ? "Your first delivery is free!"
+                          : hasPreviousOrder === true
+                            ? "Standard delivery charge: ৳60"
+                            : "Delivery charge will be confirmed at checkout."}
                       </div>
                     </div>
                   )}
@@ -391,18 +342,26 @@ export default function CartPage() {
                   </span>
                 </div>
 
-                {displayedSavings > 0 && (
+                {totalSavings > 0 && (
                   <div className="flex items-center gap-2 rounded-lg bg-[#EAF6E8] p-3 text-xs font-bold text-[#16852B]">
                     <Tag size={15} />
-                    You&apos;re saving ৳{displayedSavings} on this order!
+                    You&apos;re saving ৳{totalSavings} on product discounts!
                   </div>
                 )}
 
                 <Link
-                  href={items.length === 0 ? "#" : "/customer/checkout"}
-                  aria-disabled={items.length === 0}
+                  href={
+                    items.length === 0 || deliveryLoading || hasPreviousOrder === null
+                      ? "#"
+                      : "/customer/checkout"
+                  }
+                  aria-disabled={
+                    items.length === 0 || deliveryLoading || hasPreviousOrder === null
+                  }
                   className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold text-white shadow-lg shadow-green-900/10 transition hover:bg-[#116B22] hover:shadow-xl ${
-                    items.length === 0 ? "pointer-events-none bg-[#16852B]/50" : "bg-[#16852B]"
+                    items.length === 0 || deliveryLoading || hasPreviousOrder === null
+                      ? "pointer-events-none bg-[#16852B]/50"
+                      : "bg-[#16852B]"
                   }`}
                 >
                   Proceed to Checkout

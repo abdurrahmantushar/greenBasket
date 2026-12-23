@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { cartService } from "@/services/cart.service";
+import { orderService } from "@/services/order.service";
 import { useSession } from "@/lib/auth-client";
 
 export type CartItem = {
@@ -28,6 +29,8 @@ export type CartItem = {
 type CartContextValue = {
   items: CartItem[];
   loading: boolean;
+  deliveryLoading: boolean;
+  hasPreviousOrder: boolean | null;
   addItem: (item: Omit<CartItem, "quantity">, quantity?: number) => Promise<void>;
   updateQuantity: (id: string, change: number) => Promise<void>;
   removeItem: (id: string) => Promise<void>;
@@ -106,25 +109,49 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const [items, setItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deliveryLoading, setDeliveryLoading] = useState(true);
+  const [hasPreviousOrder, setHasPreviousOrder] = useState<boolean | null>(
+    null,
+  );
 
   const isCustomer = session?.user?.role === "customer";
 
   const fetchCart = useCallback(async () => {
     if (!isCustomer) {
       setItems([]);
+      setHasPreviousOrder(null);
       setLoading(false);
+      setDeliveryLoading(false);
       return;
     }
 
-    try {
-      const cart = await cartService.getCart();
-      setItems(normalizeCart(cart as BackendCart));
-    } catch (error) {
-      console.error("Failed to load cart:", error);
+    setLoading(true);
+    setDeliveryLoading(true);
+
+    const [cartResult, orderResult] = await Promise.allSettled([
+      cartService.getCart(),
+      orderService.getMyOrders({ page: 1, limit: 1 }),
+    ]);
+
+    if (cartResult.status === "fulfilled") {
+      setItems(normalizeCart(cartResult.value as BackendCart));
+    } else {
+      console.error("Failed to load cart:", cartResult.reason);
       setItems([]);
-    } finally {
-      setLoading(false);
     }
+
+    if (orderResult.status === "fulfilled") {
+      setHasPreviousOrder(orderResult.value.pagination.total > 0);
+    } else {
+      console.error(
+        "Failed to check previous orders:",
+        orderResult.reason,
+      );
+      setHasPreviousOrder(null);
+    }
+
+    setLoading(false);
+    setDeliveryLoading(false);
   }, [isCustomer]);
 
   useEffect(() => {
@@ -132,11 +159,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     if (!isCustomer) {
       setItems([]);
+      setHasPreviousOrder(null);
       setLoading(false);
+      setDeliveryLoading(false);
       return;
     }
 
-    setLoading(true);
     fetchCart();
   }, [isPending, isCustomer, fetchCart]);
 
@@ -209,7 +237,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
   );
 
   const deliveryCharge =
-    items.length === 0 ? 0 : subtotal >= 1000 ? 0 : 60;
+    items.length === 0 || hasPreviousOrder === null
+      ? 0
+      : hasPreviousOrder
+        ? 60
+        : 0;
 
   const totalSavings = originalTotal - subtotal;
   const total = subtotal + deliveryCharge;
@@ -225,6 +257,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       value={{
         items,
         loading,
+        deliveryLoading,
+        hasPreviousOrder,
         addItem,
         updateQuantity,
         removeItem,
