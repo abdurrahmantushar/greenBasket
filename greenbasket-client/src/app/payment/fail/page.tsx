@@ -1,3 +1,5 @@
+import PaymentResult from "../payment-result";
+
 export default function Page() {
-  return <main />;
+  return <PaymentResult status="fail" />;
 }

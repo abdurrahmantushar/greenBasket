@@ -28,7 +28,9 @@ import {
   orderService,
   type CreateOrderData,
   type PaymentMethod,
+  type Order,
 } from "@/services/order.service";
+import { paymentService } from "@/services/payment.service";
 import {
   addressService,
   type Address,
@@ -57,6 +59,11 @@ export default function CheckoutPage() {
   const [selectedAddressId, setSelectedAddressId] = useState("");
 
   const [note, setNote] = useState("");
+  const [pendingSslOrders, setPendingSslOrders] = useState<Order[]>([]);
+
+  useEffect(() => {
+    setPendingSslOrders([]);
+  }, [paymentMethod]);
 
   useEffect(() => {
     let isMounted = true;
@@ -109,11 +116,6 @@ export default function CheckoutPage() {
   ) => {
     e.preventDefault();
 
-    if (items.length === 0) {
-      toast.error("Your cart is empty.");
-      return;
-    }
-
     if (addressLoading) {
       toast.error("Please wait while we load your addresses.");
       return;
@@ -126,6 +128,16 @@ export default function CheckoutPage() {
 
     if (deliveryLoading || hasPreviousOrder === null) {
       toast.error("Please wait while we verify your delivery charge.");
+      return;
+    }
+
+    if (paymentMethod === "cod" && items.length === 0) {
+      toast.error("Your cart is empty.");
+      return;
+    }
+
+    if (paymentMethod === "sslcommerz" && items.length === 0 && pendingSslOrders.length === 0) {
+      toast.error("Your cart is empty.");
       return;
     }
 
@@ -148,16 +160,47 @@ export default function CheckoutPage() {
         ...(note.trim() ? { note: note.trim() } : {}),
       };
 
-      const orders = await orderService.createOrder(payload);
+      let orders = pendingSslOrders;
 
-      if (!orders || orders.length === 0) {
-        throw new Error("Order could not be created.");
+      if (paymentMethod === "cod" || orders.length === 0) {
+        const createdOrders = await orderService.createOrder(payload);
+
+        if (!createdOrders || createdOrders.length === 0) {
+          throw new Error("Order could not be created.");
+        }
+
+        orders = createdOrders;
       }
 
-      await clearCart();
+      if (paymentMethod === "cod") {
+        await clearCart();
+        toast.success("Your order has been placed successfully!");
+        router.push("/customer/orders");
+        return;
+      }
 
-      toast.success("Your order has been placed successfully!");
-      router.push("/customer/orders");
+      const unpaidSslOrders = orders.filter(
+        (order) => order.paymentMethod === "sslcommerz" && order.paymentStatus !== "paid",
+      );
+
+      if (unpaidSslOrders.length === 0) {
+        throw new Error("No payable SSLCommerz order was found.");
+      }
+
+      setPendingSslOrders(unpaidSslOrders);
+
+      const [firstOrder, ...remainingOrders] = unpaidSslOrders;
+      const initiation = await paymentService.initiatePayment(firstOrder._id);
+
+      if (!initiation?.gatewayUrl) {
+        throw new Error("Payment gateway URL was not returned.");
+      }
+
+      if (remainingOrders.length > 0) {
+        toast.info("Multiple store orders were created. Complete this payment first, then pay remaining orders from your orders page.");
+      }
+
+      window.location.assign(initiation.gatewayUrl);
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -459,9 +502,8 @@ export default function CheckoutPage() {
 
                 {paymentMethod === "sslcommerz" && (
                   <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">
-                    Online payment requires the SSLCommerz payment gateway
-                    integration. Selecting this option alone does not process
-                    a payment.
+                    You will be redirected to SSLCommerz to complete payment securely.
+                    Your order will be confirmed only after verified payment.
                   </p>
                 )}
               </section>
@@ -594,7 +636,7 @@ export default function CheckoutPage() {
                     ) : (
                       <>
                         <ShoppingBag size={19} />
-                        Place Order
+                        {paymentMethod === "sslcommerz" ? "Proceed to Payment" : "Place Order"}
                       </>
                     )}
                   </button>

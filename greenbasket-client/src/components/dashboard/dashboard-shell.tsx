@@ -73,6 +73,7 @@ admin: [
   customer: [
     { name: "Dashboard", href: "/customer", icon: LayoutDashboard },
     { name: "My Orders", href: "/customer/orders", icon: Package },
+    { name: "Transactions", href: "/customer/transactions", icon: Receipt },
     { name: "Track Order", href: "/customer/track-order", icon: Truck },
     { name: "My Cart", href: "/customer/cart", icon: ShoppingCart },
     { name: "My Wishlist", href: "/customer/wishlist", icon: Heart },
