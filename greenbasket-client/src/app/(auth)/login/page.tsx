@@ -87,7 +87,7 @@ export default function LoginPage() {
       }
 
       toast.success("Signed in successfully. Welcome back!");
-      router.push(dashboardForRole(getRole(data.user)));
+      router.push("/");
       router.refresh();
     } catch {
       toast.error("Network error. Please check your connection and try again.");

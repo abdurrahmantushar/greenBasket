@@ -3,6 +3,9 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useSession } from "@/lib/auth-client";
+import { wishlistService } from "@/services/wishlist.service";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -64,7 +67,7 @@ type ProductsResponse = {
 export default function ProductDetailsPage() {
   const params = useParams<{ id: string }>();
   const { addItem } = useCart();
-const [isAddingToCart, setIsAddingToCart] = useState(false);
+  const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [product, setProduct] = useState<Product | null>(null);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
   const [quantity, setQuantity] = useState(1);
@@ -73,7 +76,20 @@ const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const router = useRouter();
+  const { data: session, isPending: sessionLoading } = useSession();
+  const [wishlistLoading, setWishlistLoading] = useState(false);
+
   useEffect(() => {
+    if (sessionLoading) return;
+
+if (!session) {
+  router.replace(
+    `/login?callbackUrl=${encodeURIComponent(`/products/${params.id}`)}`,
+  );
+  return;
+}
+
     const fetchProduct = async () => {
       try {
         setLoading(true);
@@ -94,21 +110,33 @@ const [isAddingToCart, setIsAddingToCart] = useState(false);
             ? productData.categoryId._id
             : productData.categoryId;
 
-        const relatedResponse = await api.get<ProductsResponse>(
-          "/products",
-          {
+        const [relatedResult, wishlistResult] = await Promise.allSettled([
+          api.get<ProductsResponse>("/products", {
             params: {
               categoryId,
               limit: 5,
             },
-          },
-        );
+          }),
+          wishlistService.getWishlist(),
+        ]);
 
-        setRelatedProducts(
-          relatedResponse.data.data.products.filter(
-            (item) => item._id !== productData._id,
-          ).slice(0, 4),
-        );
+        if (relatedResult.status === "fulfilled") {
+          setRelatedProducts(
+            relatedResult.value.data.data.products
+              .filter((item) => item._id !== productData._id)
+              .slice(0, 4),
+          );
+        }
+
+        if (wishlistResult.status === "fulfilled") {
+          setIsWishlisted(
+            wishlistResult.value.products.some(
+              (item) => item._id === productData._id,
+            ),
+          );
+        } else {
+          setIsWishlisted(false);
+        }
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Product not found",
@@ -122,7 +150,7 @@ const [isAddingToCart, setIsAddingToCart] = useState(false);
     if (params.id) {
       fetchProduct();
     }
-  }, [params.id]);
+  }, [params.id, session, sessionLoading, router]);
 
   const categoryName =
     product && typeof product.categoryId === "object"
@@ -138,50 +166,82 @@ const [isAddingToCart, setIsAddingToCart] = useState(false);
   const oldPrice = product?.price || 0;
 
   const handleAddToCart = async () => {
-  if (!product || product.stock <= 0) {
-    toast.error("This product is out of stock");
-    return;
-  }
+    if (!product || product.stock <= 0) {
+      toast.error("This product is out of stock");
+      return;
+    }
 
-  try {
-    setIsAddingToCart(true);
+    try {
+      setIsAddingToCart(true);
 
-    await addItem(
-      {
-        id: product._id,
-        name: product.name,
-        category: categoryName,
-        image: product.images?.[0] || "",
-        price: discountedPrice,
-        oldPrice: product.price,
-        unit: product.unit,
-        stock: product.stock,
-      },
-      quantity,
-    );
+      await addItem(
+        {
+          id: product._id,
+          name: product.name,
+          category: categoryName,
+          image: product.images?.[0] || "",
+          price: discountedPrice,
+          oldPrice: product.price,
+          unit: product.unit,
+          stock: product.stock,
+        },
+        quantity,
+      );
 
-    toast.success(`${product.name} added to cart`);
-  } catch (error) {
-    toast.error(
-      error instanceof Error ? error.message : "Failed to add product to cart",
-    );
-  } finally {
-    setIsAddingToCart(false);
-  }
-};
+      toast.success(`${product.name} added to cart`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Failed to add product to cart",
+      );
+    } finally {
+      setIsAddingToCart(false);
+    }
+  };
 
-  if (loading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#F7FAF5]">
-        <div className="text-center">
-          <Loader2 className="mx-auto animate-spin text-[#16852B]" size={42} />
-          <p className="mt-4 text-sm font-semibold text-gray-500">
-            Loading product details...
-          </p>
-        </div>
-      </main>
-    );
-  }
+  const handleWishlistToggle = async () => {
+    if (!product || wishlistLoading) return;
+
+    try {
+      setWishlistLoading(true);
+
+      const wishlist = isWishlisted
+        ? await wishlistService.removeFromWishlist(product._id)
+        : await wishlistService.addToWishlist(product._id);
+
+      setIsWishlisted(
+        wishlist.products.some((item) => item._id === product._id),
+      );
+
+      toast.success(
+        isWishlisted
+          ? "Removed from wishlist"
+          : "Added to wishlist",
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Wishlist update failed",
+      );
+    } finally {
+      setWishlistLoading(false);
+    }
+  };
+if (sessionLoading || (!session && !error)) {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#F7FAF5]">
+      <div className="text-center">
+        <Loader2
+          className="mx-auto animate-spin text-[#16852B]"
+          size={42}
+        />
+        <p className="mt-4 text-sm font-semibold text-gray-500">
+          Checking your account...
+        </p>
+      </div>
+    </main>
+  );
+}
 
   if (!product) {
     return (
@@ -250,21 +310,26 @@ const [isAddingToCart, setIsAddingToCart] = useState(false);
 
               <button
                 type="button"
-                onClick={() => setIsWishlisted(!isWishlisted)}
+                onClick={handleWishlistToggle}
+                disabled={wishlistLoading}
                 aria-label={
-                  isWishlisted ? "Remove from wishlist" : "Save to wishlist"
+                  isWishlisted ? "Remove from wishlist" : "Add to wishlist"
                 }
                 aria-pressed={isWishlisted}
-                className="absolute right-5 top-5 z-10 flex size-11 items-center justify-center rounded-full bg-white shadow-md transition hover:scale-110"
+                className="absolute right-5 top-5 z-10 flex size-12 items-center justify-center rounded-full bg-white shadow-lg transition duration-300 hover:scale-110 disabled:cursor-wait disabled:opacity-60"
               >
-                <Heart
-                  size={20}
-                  className={
-                    isWishlisted
-                      ? "fill-red-500 text-red-500"
-                      : "text-gray-500"
-                  }
-                />
+                {wishlistLoading ? (
+                  <Loader2 size={20} className="animate-spin text-[#16852B]" />
+                ) : (
+                  <Heart
+                    size={21}
+                    className={
+                      isWishlisted
+                        ? "fill-red-500 text-red-500"
+                        : "text-gray-500 transition-colors hover:text-red-500"
+                    }
+                  />
+                )}
               </button>
             </div>
 
@@ -275,11 +340,10 @@ const [isAddingToCart, setIsAddingToCart] = useState(false);
                     key={`${image}-${index}`}
                     type="button"
                     onClick={() => setActiveImage(index)}
-                    className={`relative aspect-square overflow-hidden rounded-xl border-2 bg-[#F7FAF5] p-2 ${
-                      activeImage === index
-                        ? "border-[#16852B]"
-                        : "border-transparent"
-                    }`}
+                    className={`relative aspect-square overflow-hidden rounded-xl border-2 bg-[#F7FAF5] p-2 ${activeImage === index
+                      ? "border-[#16852B]"
+                      : "border-transparent"
+                      }`}
                   >
                     <Image
                       src={image}
@@ -309,11 +373,10 @@ const [isAddingToCart, setIsAddingToCart] = useState(false);
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <span
-                className={`text-sm font-semibold ${
-                  product.stock > 0
-                    ? "text-[#16852B]"
-                    : "text-red-500"
-                }`}
+                className={`text-sm font-semibold ${product.stock > 0
+                  ? "text-[#16852B]"
+                  : "text-red-500"
+                  }`}
               >
                 {product.stock > 0
                   ? `In Stock (${product.stock})`
@@ -394,19 +457,19 @@ const [isAddingToCart, setIsAddingToCart] = useState(false);
                 </button>
               </div>
 
-            <button
-              type="button"
-              onClick={handleAddToCart}
-              disabled={isAddingToCart || product.stock <= 0}
-              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#16852B] px-5 text-sm font-bold text-white transition hover:bg-[#0F5F24] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <ShoppingCart size={18} />
-              {isAddingToCart
-                ? "Adding..."
-                : product.stock <= 0
-                  ? "Out of Stock"
-                  : "Add to Cart"}
-            </button>
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                disabled={isAddingToCart || product.stock <= 0}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#16852B] px-5 text-sm font-bold text-white transition hover:bg-[#0F5F24] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ShoppingCart size={18} />
+                {isAddingToCart
+                  ? "Adding..."
+                  : product.stock <= 0
+                    ? "Out of Stock"
+                    : "Add to Cart"}
+              </button>
 
               <button
                 type="button"

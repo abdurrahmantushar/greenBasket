@@ -13,15 +13,21 @@ import {
 } from "lucide-react";
 import { productService, type Product } from "@/services/product.service";
 import { wishlistService } from "@/services/wishlist.service";
+import { useCart } from "@/components/cart/cart-context";
 
 export default function FeaturedProducts() {
+  const { addItem } = useCart();
+
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [wishlistLoading, setWishlistLoading] = useState<string[]>([]);
+  const [cartLoading, setCartLoading] = useState<string[]>([]);
 
   useEffect(() => {
+    let isMounted = true;
+
     const fetchFeaturedProducts = async () => {
       try {
         setLoading(true);
@@ -33,35 +39,55 @@ export default function FeaturedProducts() {
           sort: "newest",
         });
 
-        setProducts(result.products);
+        if (isMounted) {
+          setProducts(result.products);
+        }
       } catch (error) {
-        setError(
-          error instanceof Error
-            ? error.message
-            : "Failed to load featured products",
-        );
+        if (isMounted) {
+          setError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load featured products",
+          );
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchFeaturedProducts();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
+    let isMounted = true;
+
     const fetchWishlist = async () => {
       try {
         const response = await wishlistService.getWishlist();
 
-        setWishlistIds(
-          response.products.map((product) => product._id),
-        );
+        if (isMounted) {
+          setWishlistIds(
+            response.products.map((product) => product._id),
+          );
+        }
       } catch {
-        setWishlistIds([]);
+        if (isMounted) {
+          setWishlistIds([]);
+        }
       }
     };
 
     fetchWishlist();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const toggleWishlist = async (productId: string) => {
@@ -98,6 +124,53 @@ export default function FeaturedProducts() {
     } finally {
       setWishlistLoading((current) =>
         current.filter((id) => id !== productId),
+      );
+    }
+  };
+
+  const handleAddToCart = async (product: Product) => {
+    if (cartLoading.includes(product._id)) return;
+
+    if (!product.isAvailable || product.stock <= 0) {
+      toast.error("This product is currently unavailable.");
+      return;
+    }
+
+    try {
+      setCartLoading((current) => [...current, product._id]);
+
+      const image =
+        product.images?.[0] ||
+        "/images/products/product-placeholder.png";
+
+      const oldPrice =
+        product.discount > 0 && product.discount < 100
+          ? Math.round(
+              product.price / (1 - product.discount / 100),
+            )
+          : product.price;
+
+      await addItem({
+        id: product._id,
+        name: product.name,
+        category: product.categoryId?.name || "Grocery",
+        image,
+        price: product.price,
+        oldPrice,
+        unit: product.unit,
+        stock: product.stock,
+      });
+
+      toast.success(`${product.name} added to cart!`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to add product to cart.",
+      );
+    } finally {
+      setCartLoading((current) =>
+        current.filter((id) => id !== product._id),
       );
     }
   };
@@ -161,12 +234,16 @@ export default function FeaturedProducts() {
           {products.map((product) => {
             const discountedPrice =
               product.discount > 0
-                ? product.price - (product.price * product.discount) / 100
+                ? product.price -
+                  (product.price * product.discount) / 100
                 : product.price;
 
             const image = product.images?.[0];
             const isWishlisted = wishlistIds.includes(product._id);
             const isWishlistLoading = wishlistLoading.includes(product._id);
+            const isCartLoading = cartLoading.includes(product._id);
+            const isUnavailable =
+              !product.isAvailable || product.stock <= 0;
 
             return (
               <div
@@ -269,12 +346,26 @@ export default function FeaturedProducts() {
 
                   <button
                     type="button"
-                    disabled
-                    title="Cart coming soon"
-                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#16852B]/40 bg-gray-50 py-2.5 text-xs font-bold text-[#16852B]/60 sm:text-sm"
+                    onClick={() => handleAddToCart(product)}
+                    disabled={isCartLoading || isUnavailable}
+                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg border border-[#16852B] bg-white py-2.5 text-xs font-bold text-[#16852B] transition hover:bg-[#16852B] hover:text-white disabled:cursor-not-allowed disabled:border-gray-200 disabled:bg-gray-100 disabled:text-gray-400 sm:text-sm"
                   >
-                    <ShoppingCart size={16} />
-                    Add to Cart
+                    {isCartLoading ? (
+                      <>
+                        <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                        Adding...
+                      </>
+                    ) : isUnavailable ? (
+                      <>
+                        <ShoppingCart size={16} />
+                        Out of Stock
+                      </>
+                    ) : (
+                      <>
+                        <ShoppingCart size={16} />
+                        Add to Cart
+                      </>
+                    )}
                   </button>
 
                   <Link

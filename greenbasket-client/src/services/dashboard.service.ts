@@ -160,6 +160,33 @@ export interface ManagerDashboardData {
 }
 
 
+export interface CustomerDashboardStats {
+  totalOrders: number;
+  pendingOrders: number;
+  processingOrders: number;
+  outForDeliveryOrders: number;
+  completedOrders: number;
+  cancelledOrders: number;
+  totalSpent: number;
+}
+
+export interface CustomerRecentOrder {
+  id: string;
+  orderId: string;
+  date: string;
+  items: number;
+  amount: number;
+  paymentMethod: string;
+  paymentStatus: string;
+  status: string;
+}
+
+export interface CustomerDashboardData {
+  generatedAt: string;
+  stats: CustomerDashboardStats;
+  recentOrders: CustomerRecentOrder[];
+}
+
 interface ApiResponse<T> {
   success: boolean;
   message: string;
@@ -180,17 +207,25 @@ export const dashboardService = {
     return data.data;
   },
 
-    getManagerDashboard: async (
+  getManagerDashboard: async (
     period: DashboardPeriod = "Daily",
-    ): Promise<ManagerDashboardData> => {
+  ): Promise<ManagerDashboardData> => {
     const { data } = await api.get<ApiResponse<ManagerDashboardData>>(
-        "/dashboard/manager",
-        {
+      "/dashboard/manager",
+      {
         params: { period },
-        },
+      },
     );
 
     return data.data;
-    },
+  },
+
+  getCustomerDashboard: async (): Promise<CustomerDashboardData> => {
+    const { data } = await api.get<ApiResponse<CustomerDashboardData>>(
+      "/dashboard/customer",
+    );
+
+    return data.data;
+  },
 
 };
