@@ -10,6 +10,7 @@ import {
 } from "./product.validation.js";
 import { productController } from "./products.controller.js";
 import { authorizeRoles } from "../../middlewares/role.middleware.js";
+import { upload } from "../../middlewares/upload.middleware.js";
 
 export const productRoutes = Router();
 
@@ -32,6 +33,7 @@ productRoutes.get(
 productRoutes.post(
   "/",
   ...adminManagerOnly,
+  upload.array("images", 8),
   validate(createProductSchema),
   productController.createProduct,
 );

@@ -1,3 +1,4 @@
+
 import type { NextFunction, Request, Response } from "express";
 import type { ZodType } from "zod";
 
@@ -14,6 +15,19 @@ export const validate = (schema: ZodType) =>
 
     if (!result.success) {
       throw new ApiError(400, "Validation failed");
+    }
+
+    const parsed = result.data as {
+      body?: unknown;
+      params?: unknown;
+    };
+
+    if (parsed.body !== undefined) {
+      req.body = parsed.body;
+    }
+
+    if (parsed.params !== undefined) {
+      req.params = parsed.params as Request["params"];
     }
 
     next();

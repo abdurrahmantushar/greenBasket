@@ -1,3 +1,4 @@
+
 import type { Request, Response } from "express";
 
 import { ApiError } from "../../utils/ApiError.js";
@@ -34,9 +35,12 @@ const getProductUser = (req: Request) => {
 
 export const productController = {
   createProduct: asyncHandler(async (req: Request, res: Response) => {
+    const files = (req.files as Express.Multer.File[]) || [];
+
     const product = await productService.createProduct(
       req.body,
       getProductUser(req),
+      files,
     );
 
     return res.status(201).json(

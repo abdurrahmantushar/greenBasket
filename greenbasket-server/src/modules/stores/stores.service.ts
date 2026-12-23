@@ -10,6 +10,15 @@ interface StoreUser {
   role: "admin" | "manager" | "customer";
 }
 
+interface StoreData {
+  _id: string;
+  name: string;
+  isActive: boolean;
+  approvalStatus: "pending" | "approved" | "rejected" | "suspended";
+  managerId?: {
+    _id: string;
+  } | string | null;
+}
 interface CreateStoreData {
   name: string;
   slug: string;

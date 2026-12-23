@@ -3,6 +3,8 @@ import mongoose from "mongoose";
 
 import { ApiError } from "../../utils/ApiError.js";
 import { Store } from "../stores/store.model.js";
+import { Category } from "../categories/category.model.js";
+import { uploadImageCloudinary } from "../../config/cloudinary.js";
 import { Product, type IProduct } from "./product.model.js";
 
 interface ProductFilters {
@@ -21,6 +23,11 @@ interface ProductUser {
   role: "admin" | "manager" | "customer";
 }
 
+type CreateProductData = Omit<IProduct, "categoryId" | "storeId" | "images"> & {
+  categoryId: string;
+  storeId?: string;
+};
+
 const checkStoreAccess = async (
   storeId: string,
   user: ProductUser,
@@ -35,10 +42,7 @@ const checkStoreAccess = async (
     throw new ApiError(404, "Store not found");
   }
 
-  if (
-    store.approvalStatus !== "approved" ||
-    !store.isActive
-  ) {
+  if (store.approvalStatus !== "approved" || !store.isActive) {
     throw new ApiError(
       403,
       "Store must be approved and active to manage products",
@@ -55,18 +59,56 @@ const checkStoreAccess = async (
   return store;
 };
 
+const getManagerStore = async (managerId: string) => {
+  const store = await Store.findOne({
+    managerId: new mongoose.Types.ObjectId(managerId),
+    approvalStatus: "approved",
+    isActive: true,
+  });
+
+  if (!store) {
+    throw new ApiError(
+      403,
+      "You need an approved and active assigned store to create products",
+    );
+  }
+
+  return store;
+};
+
 export const productService = {
   async createProduct(
-    data: Omit<IProduct, "categoryId" | "storeId"> & {
-      categoryId: string;
-      storeId: string;
-    },
+    data: CreateProductData,
     user: ProductUser,
+    files: Express.Multer.File[] = [],
   ) {
-    await checkStoreAccess(data.storeId, user);
+    let storeId: string;
+
+    if (user.role === "manager") {
+      const store = await getManagerStore(user.id);
+      storeId = store._id.toString();
+    } else if (user.role === "admin") {
+      if (!data.storeId) {
+        throw new ApiError(400, "Store ID is required");
+      }
+
+      await checkStoreAccess(data.storeId, user);
+      storeId = data.storeId;
+    } else {
+      throw new ApiError(403, "You are not allowed to create products");
+    }
 
     if (!mongoose.isValidObjectId(data.categoryId)) {
       throw new ApiError(400, "Invalid category ID");
+    }
+
+    const category = await Category.findOne({
+      _id: data.categoryId,
+      isActive: true,
+    });
+
+    if (!category) {
+      throw new ApiError(404, "Active category not found");
     }
 
     const existingProduct = await Product.findOne({
@@ -77,11 +119,22 @@ export const productService = {
       throw new ApiError(409, "Product slug already exists");
     }
 
-    return Product.create({
+    if (files.length > 8) {
+      throw new ApiError(400, "Maximum 8 images are allowed");
+    }
+
+    const uploadedImages = await Promise.all(
+      files.map((file) => uploadImageCloudinary(file)),
+    );
+
+    const product = await Product.create({
       ...data,
       categoryId: new mongoose.Types.ObjectId(data.categoryId),
-      storeId: new mongoose.Types.ObjectId(data.storeId),
+      storeId: new mongoose.Types.ObjectId(storeId),
+      images: uploadedImages.map((image) => image.secure_url),
     });
+
+    return product;
   },
 
   async getAllProducts(filters: ProductFilters) {
@@ -217,6 +270,15 @@ export const productService = {
     if (typeof updateData.categoryId === "string") {
       if (!mongoose.isValidObjectId(updateData.categoryId)) {
         throw new ApiError(400, "Invalid category ID");
+      }
+
+      const category = await Category.findOne({
+        _id: updateData.categoryId,
+        isActive: true,
+      });
+
+      if (!category) {
+        throw new ApiError(404, "Active category not found");
       }
 
       updateData.categoryId = new mongoose.Types.ObjectId(
