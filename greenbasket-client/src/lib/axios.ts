@@ -14,14 +14,14 @@ api.interceptors.request.use(async (config) => {
       cache: "no-store",
     });
 
-    if (!response.ok) {
-      throw new Error("Authentication required");
-    }
+    if (response.ok) {
+      const data = await response.json();
 
-    const data = await response.json();
-
-    if (data.token) {
-      config.headers.Authorization = `Bearer ${data.token}`;
+      if (data.token) {
+        config.headers.Authorization = `Bearer ${data.token}`;
+      }
+    } else if (response.status !== 401) {
+      throw new Error("Failed to retrieve authentication token");
     }
   }
 
