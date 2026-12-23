@@ -11,6 +11,8 @@ import { categoryRoutes } from "../modules/categories/categories.routes.js";
 import { storeRoutes } from "../modules/stores/stores.routes.js";
 import { productRoutes } from "../modules/products/products.routes.js";
 import { orderRoutes } from "../modules/orders/orders.routes.js";
+import { wishlistRoutes } from "../modules/wishlist/wishlist.routes.js";
+
 export const routes = Router();
 
 routes.get("/health", (_req, res) => {
@@ -35,6 +37,7 @@ routes.use("/products", productRoutes);
 routes.use("/categories", categoryRoutes);
 routes.use("/cart", cartRoutes);
 routes.use("/orders", orderRoutes);
+routes.use("/wishlist", wishlistRoutes);
 routes.use("/payments", paymentsRoutes);
 routes.use("/transactions", transactionsRoutes);
 routes.use("/dashboard", dashboardRoutes);
