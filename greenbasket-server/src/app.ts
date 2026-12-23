@@ -1,5 +1,6 @@
 
 import cookieParser from "cookie-parser";
+import { connectDB } from "./config/db.js";
 import cors from "cors";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
@@ -43,6 +44,22 @@ app.use(
     },
   }),
 );
+
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("Database connection failed:", error);
+
+    if (req.path === "/api/health") {
+      next();
+      return;
+    }
+
+    next(error);
+  }
+});
 
 app.use("/api", routes);
 
