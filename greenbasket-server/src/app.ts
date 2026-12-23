@@ -3,8 +3,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
-import helmet from "helmet";
-
+import { default as helmet } from "helmet";
 import { env } from "./config/env.js";
 import {
   errorHandler,
@@ -15,7 +14,6 @@ import { routes } from "./routes/index.js";
 const app = express();
 
 app.use(helmet());
-
 app.use(
   cors({
     origin: env.CLIENT_URL,
