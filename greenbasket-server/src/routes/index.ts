@@ -38,6 +38,7 @@ routes.use("/products", productRoutes);
 routes.use("/categories", categoryRoutes);
 routes.use("/cart", cartRoutes);
 routes.use("/orders", orderRoutes);
+routes.use("/dashboard", dashboardRoutes);
 routes.use("/addresses", addressRoutes);
 routes.use("/wishlist", wishlistRoutes);
 routes.use("/payments", paymentsRoutes);
