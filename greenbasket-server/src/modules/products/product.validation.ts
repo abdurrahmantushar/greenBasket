@@ -79,6 +79,7 @@ export const productQuerySchema = z.object({
         .optional(),
       discountOnly: booleanField.optional(),
       isFeatured: booleanField.optional(),
+      inStock: booleanField.optional(),
     })
     .refine(
       (data) =>

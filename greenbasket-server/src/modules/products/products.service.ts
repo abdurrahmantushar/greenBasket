@@ -18,7 +18,11 @@ export interface ProductFilters {
   sort?: "newest" | "oldest" | "priceLow" | "priceHigh" | "name";
   isFeatured?: boolean;
   discountOnly?: boolean;
+  inStock?: boolean;
 }
+
+const escapeRegex = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 interface ProductUser {
   id: string;
@@ -148,6 +152,7 @@ export const productService = {
       maxPrice,
       isFeatured,
       discountOnly,
+      inStock,
       page = 1,
       limit = 12,
       sort = "newest",
@@ -159,36 +164,45 @@ export const productService = {
     const activeStores = await Store.find({
       approvalStatus: "approved",
       isActive: true,
-    }).select("_id");
+    }).select("_id name slug");
 
     const activeStoreIds = activeStores.map((store) => store._id);
+    const searchTerm = search?.trim();
+    const escapedSearch = searchTerm
+      ? escapeRegex(searchTerm)
+      : undefined;
 
     const query = {
       isAvailable: true,
       ...(isFeatured !== undefined ? { isFeatured } : {}),
-        ...(discountOnly ? { discount: { $gt: 0 } } : {}),
-        ...(isFeatured !== undefined ? { isFeatured } : {}),
-        storeId: {
-          $in: activeStoreIds,
-          ...(storeId && mongoose.isValidObjectId(storeId)
-            ? { $eq: new mongoose.Types.ObjectId(storeId) }
-            : {}),
-        },
-        ...(search?.trim()
-          ? { $text: { $search: search.trim() } }
+      ...(discountOnly ? { discount: { $gt: 0 } } : {}),
+      ...(inStock ? { stock: { $gt: 0 } } : {}),
+      storeId: {
+        $in: activeStoreIds,
+        ...(storeId && mongoose.isValidObjectId(storeId)
+          ? { $eq: new mongoose.Types.ObjectId(storeId) }
           : {}),
-        ...(categoryId && mongoose.isValidObjectId(categoryId)
-          ? { categoryId: new mongoose.Types.ObjectId(categoryId) }
-          : {}),
-        ...(minPrice !== undefined || maxPrice !== undefined
-          ? {
+      },
+      ...(escapedSearch
+        ? {
+            $or: [
+              { name: { $regex: escapedSearch, $options: "i" } },
+              { description: { $regex: escapedSearch, $options: "i" } },
+            ],
+          }
+        : {}),
+      ...(categoryId && mongoose.isValidObjectId(categoryId)
+        ? { categoryId: new mongoose.Types.ObjectId(categoryId) }
+        : {}),
+      ...(minPrice !== undefined || maxPrice !== undefined
+        ? {
             price: {
               ...(minPrice !== undefined ? { $gte: minPrice } : {}),
               ...(maxPrice !== undefined ? { $lte: maxPrice } : {}),
             },
           }
-          : {}),
-      };
+        : {}),
+    };
 
       const sortOptions: Record<string, Record< string, 1 | -1 >> = {
       newest: { createdAt: -1 },
@@ -211,6 +225,7 @@ export const productService = {
 
     return {
       products,
+      stores: activeStores,
       pagination: {
         total,
         page: currentPage,

@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import multer from "multer";
 
 import { env } from "../config/env.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -21,7 +22,12 @@ export const errorHandler = (
   const error =
     err instanceof ApiError
       ? err
-      : new ApiError(500, "Internal server error");
+      : err instanceof multer.MulterError &&
+          err.code === "LIMIT_FILE_SIZE"
+        ? new ApiError(400, "Image must be 5 MB or smaller")
+        : err instanceof multer.MulterError
+          ? new ApiError(400, "Invalid image upload")
+          : new ApiError(500, "Internal server error");
 
   if (env.NODE_ENV !== "production" && !(err instanceof ApiError)) {
     console.error(err);

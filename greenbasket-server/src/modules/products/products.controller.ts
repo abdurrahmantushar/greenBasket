@@ -111,7 +111,12 @@ export const productController = {
             ? false
             : undefined,
       discountOnly: req.query.discountOnly === "true",
-
+      inStock:
+        req.query.inStock === "true"
+          ? true
+          : req.query.inStock === "false"
+            ? false
+            : undefined,
     };
 
     const result = await productService.getAllProducts(filters);
