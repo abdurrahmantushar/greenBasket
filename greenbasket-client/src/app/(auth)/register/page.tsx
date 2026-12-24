@@ -58,6 +58,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [selectedRole, setSelectedRole] = useState<AccountRole>("customer");
   const [profileImage, setProfileImage] = useState<File | null>(null);
@@ -80,7 +81,7 @@ export default function RegisterPage() {
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
-    if (!file || submitting) return;
+    if (!file || submitting || googleSubmitting) return;
 
     if (!allowedProfileImageTypes.includes(file.type)) {
       toast.error("Please choose a JPG, JPEG, PNG or WEBP image.");
@@ -100,7 +101,7 @@ export default function RegisterPage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || googleSubmitting) return;
 
     const formData = new FormData(event.currentTarget);
 
@@ -186,6 +187,36 @@ export default function RegisterPage() {
     } finally {
       setUploadingImage(false);
       setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSignUp = async () => {
+    if (submitting || googleSubmitting) return;
+
+    if (selectedRole === "manager") {
+      toast.error(
+        "Google registration currently creates a customer account. Please use the registration form to apply as a manager."
+      );
+      return;
+    }
+
+    setGoogleSubmitting(true);
+
+    try {
+      const { error } = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "/",
+      });
+
+      if (error) {
+        toast.error(
+          error.message || "Google sign up failed. Please try again."
+        );
+        setGoogleSubmitting(false);
+      }
+    } catch {
+      toast.error("Unable to register with Google. Please try again.");
+      setGoogleSubmitting(false);
     }
   };
 
@@ -287,6 +318,7 @@ export default function RegisterPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
+                    disabled={submitting || googleSubmitting}
                     onClick={() => setSelectedRole("customer")}
                     className={`relative flex items-center gap-3 rounded-xl border p-3 text-left transition ${
                       selectedRole === "customer"
@@ -294,11 +326,13 @@ export default function RegisterPage() {
                         : "border-gray-200 bg-[#FAFCF9] hover:border-green-300"
                     }`}
                   >
-                    <div className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
-                      selectedRole === "customer"
-                        ? "bg-[#16852B] text-white"
-                        : "bg-gray-100 text-gray-500"
-                    }`}>
+                    <div
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
+                        selectedRole === "customer"
+                          ? "bg-[#16852B] text-white"
+                          : "bg-gray-100 text-gray-500"
+                      }`}
+                    >
                       <User size={20} />
                     </div>
 
@@ -321,6 +355,7 @@ export default function RegisterPage() {
 
                   <button
                     type="button"
+                    disabled={submitting || googleSubmitting}
                     onClick={() => setSelectedRole("manager")}
                     className={`relative flex items-center gap-3 rounded-xl border p-3 text-left transition ${
                       selectedRole === "manager"
@@ -328,11 +363,13 @@ export default function RegisterPage() {
                         : "border-gray-200 bg-[#FAFCF9] hover:border-green-300"
                     }`}
                   >
-                    <div className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
-                      selectedRole === "manager"
-                        ? "bg-[#16852B] text-white"
-                        : "bg-gray-100 text-gray-500"
-                    }`}>
+                    <div
+                      className={`flex size-10 shrink-0 items-center justify-center rounded-lg ${
+                        selectedRole === "manager"
+                          ? "bg-[#16852B] text-white"
+                          : "bg-gray-100 text-gray-500"
+                      }`}
+                    >
                       <Store size={20} />
                     </div>
 
@@ -381,7 +418,7 @@ export default function RegisterPage() {
 
                   <button
                     type="button"
-                    disabled={submitting}
+                    disabled={submitting || googleSubmitting}
                     onClick={() => fileInputRef.current?.click()}
                     aria-label={
                       profileImageUrl
@@ -424,7 +461,7 @@ export default function RegisterPage() {
                     {profileImage && (
                       <button
                         type="button"
-                        disabled={submitting}
+                        disabled={submitting || googleSubmitting}
                         onClick={clearProfileImage}
                         className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#E62E20] transition hover:underline"
                       >
@@ -600,7 +637,7 @@ export default function RegisterPage() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || googleSubmitting}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16852B] text-sm font-bold text-white shadow-lg shadow-green-900/10 transition hover:bg-[#116B22] hover:shadow-green-900/20 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {uploadingImage
@@ -611,6 +648,47 @@ export default function RegisterPage() {
                 <ArrowRight size={18} />
               </button>
             </form>
+
+            <div className="my-5 flex items-center gap-4">
+              <div className="h-px flex-1 bg-gray-200" />
+              <span className="text-xs font-medium text-gray-400">
+                OR CONTINUE WITH
+              </span>
+              <div className="h-px flex-1 bg-gray-200" />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoogleSignUp}
+              disabled={submitting || googleSubmitting}
+              className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {googleSubmitting ? (
+                "Connecting to Google..."
+              ) : (
+                <>
+                  <svg viewBox="0 0 48 48" className="size-5">
+                    <path
+                      fill="#EA4335"
+                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 37.99 46.98 31.84 46.98 24.55Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.9 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"
+                    />
+                  </svg>
+                  Continue with Google
+                </>
+              )}
+            </button>
 
             <div className="my-6 flex items-center gap-4">
               <div className="h-px flex-1 bg-gray-200" />
