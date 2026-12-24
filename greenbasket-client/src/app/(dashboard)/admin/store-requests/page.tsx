@@ -148,7 +148,8 @@ export default function AdminStoreRequestsPage() {
 
   if (isPending || !session || !isAdmin) {
     return null;
-  }return (
+  }
+  return (
     <div className="mx-auto max-w-7xl space-y-7 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
