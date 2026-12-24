@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -26,6 +26,7 @@ import {
   type AddressInput,
   type AddressLabel,
 } from "@/services/address.service";
+import { useSession } from "@/lib/auth-client";
 
 type Address = {
   id: string;
@@ -79,6 +80,10 @@ const mapAddressInput = (
 });
 
 export default function CustomerAddressesPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const isCustomer = session?.user?.role === "customer";
+
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -91,6 +96,8 @@ export default function CustomerAddressesPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const fetchAddresses = useCallback(async () => {
+    if (isPending || !isCustomer) return;
+
     try {
       setLoading(true);
       const result = await addressService.getAllAddresses();
@@ -104,11 +111,18 @@ export default function CustomerAddressesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isPending, isCustomer]);
 
   useEffect(() => {
-    fetchAddresses();
-  }, [fetchAddresses]);
+    if (isPending) return;
+
+    if (!session || !isCustomer) {
+      router.replace("/");
+      return;
+    }
+
+    void fetchAddresses();
+  }, [session, isPending, isCustomer, router, fetchAddresses]);
 
   const openAddModal = () => {
     setEditingId(null);
@@ -133,6 +147,8 @@ export default function CustomerAddressesPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (!isCustomer) return;
 
     if (
       !form.name.trim() ||
@@ -175,6 +191,8 @@ export default function CustomerAddressesPage() {
   };
 
   const setDefaultAddress = async (id: string) => {
+    if (!isCustomer) return;
+
     try {
       setActionLoading(id);
       await addressService.setDefaultAddress(id);
@@ -193,7 +211,7 @@ export default function CustomerAddressesPage() {
   };
 
   const handleDelete = async () => {
-    if (!deleteId) return;
+    if (!deleteId || !isCustomer) return;
 
     try {
       setActionLoading(deleteId);
@@ -219,6 +237,9 @@ export default function CustomerAddressesPage() {
     return Home;
   };
 
+  if (isPending || !session || !isCustomer) {
+    return null;
+  }
   return (
     <div className="min-h-screen bg-[#F7FAF5] px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl">

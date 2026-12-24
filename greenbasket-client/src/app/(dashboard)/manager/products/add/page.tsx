@@ -9,7 +9,6 @@ import {
   type FormEvent,
 } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowLeft,
@@ -34,6 +33,7 @@ import {
   categoryService,
   type Category,
 } from "@/services/category.service";
+import Link from "next/link";
 
 interface StoreData {
   _id: string;
@@ -84,6 +84,9 @@ export default function AddProductPage() {
   const router = useRouter();
   const { data: session, isPending } = useSession();
 
+  const isManager = session?.user?.role === "manager";
+  const userId = session?.user?.id;
+
   const [form, setForm] = useState<ProductForm>(initialForm);
   const [categories, setCategories] = useState<Category[]>([]);
   const [assignedStore, setAssignedStore] = useState<StoreData | null>(null);
@@ -92,9 +95,6 @@ export default function AddProductPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
-
-  const userId = session?.user?.id;
-  const userRole = session?.user?.role;
 
   const imagePreviews = useMemo(
     () => selectedImages.map((file) => URL.createObjectURL(file)),
@@ -107,6 +107,14 @@ export default function AddProductPage() {
     };
   }, [imagePreviews]);
 
+  useEffect(() => {
+    if (isPending) return;
+
+    if (!session || !isManager) {
+      router.replace("/");
+    }
+  }, [session, isPending, isManager, router]);
+
   const updateField = <K extends keyof ProductForm>(
     field: K,
     value: ProductForm[K],
@@ -118,7 +126,7 @@ export default function AddProductPage() {
   };
 
   const fetchInitialData = useCallback(async () => {
-    if (!userId) return;
+    if (isPending || !isManager || !userId) return;
 
     setLoading(true);
 
@@ -146,18 +154,15 @@ export default function AddProductPage() {
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, isPending, isManager]);
 
   useEffect(() => {
     if (isPending) return;
 
-    if (!userId || userRole !== "manager") {
-      setLoading(false);
-      return;
-    }
+    if (!session || !isManager) return;
 
-    fetchInitialData();
-  }, [isPending, userId, userRole, fetchInitialData]);
+    void fetchInitialData();
+  }, [session, isPending, isManager, fetchInitialData]);
 
   const handleNameChange = (value: string) => {
     setForm((previous) => ({
@@ -226,10 +231,7 @@ export default function AddProductPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (userRole !== "manager") {
-      toast.error("Only managers can create products.");
-      return;
-    }
+    if (isPending || !isManager) return;
 
     if (!assignedStore) {
       toast.error("You don't have an approved active store.");
@@ -328,7 +330,9 @@ export default function AddProductPage() {
     }
   };
 
-  if (isPending || loading) {
+  if (isPending || !session || !isManager) return null;
+
+  if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -336,31 +340,6 @@ export default function AddProductPage() {
           <p className="text-sm font-medium text-gray-500">
             Preparing product form...
           </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!userId || userRole !== "manager") {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center p-5">
-        <div className="max-w-md rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
-          <AlertCircle className="mx-auto mb-4 h-12 w-12 text-red-500" />
-
-          <h2 className="text-xl font-bold text-gray-900">
-            Access Restricted
-          </h2>
-
-          <p className="mt-2 text-sm text-gray-500">
-            Only authenticated store managers can create products.
-          </p>
-
-          <Link
-            href="/"
-            className="mt-5 inline-flex rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white hover:bg-green-800"
-          >
-            Back to Home
-          </Link>
         </div>
       </div>
     );

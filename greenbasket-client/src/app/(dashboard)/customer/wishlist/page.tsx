@@ -19,14 +19,29 @@ import { toast } from "sonner";
 import type { Product } from "@/services/product.service";
 import { wishlistService } from "@/services/wishlist.service";
 import { useCart } from "@/components/cart/cart-context";
+import { useSession } from "@/lib/auth-client";
+import { useRouter } from "next/navigation";
 
 export default function WishlistPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
 
+  const isCustomer = session?.user?.role === "customer";
+
   const { addItem } = useCart();
+
+  useEffect(() => {
+    if (isPending) return;
+
+    if (!session || session.user.role !== "customer") {
+      router.replace("/");
+    }
+  }, [session, isPending, router]);
 
   const fetchWishlist = useCallback(async () => {
     try {
@@ -44,8 +59,10 @@ export default function WishlistPage() {
   }, []);
 
   useEffect(() => {
+    if (isPending || !isCustomer) return;
+
     fetchWishlist();
-  }, [fetchWishlist]);
+  }, [fetchWishlist, isPending, isCustomer]);
 
   const removeProduct = async (id: string) => {
     try {
@@ -104,6 +121,11 @@ export default function WishlistPage() {
   const getDiscount = (product: Product) => {
     return Math.round(product.discount || 0);
   };
+
+  if (isPending || !session || !isCustomer) {
+    return null;
+  }
+
 
   return (
     <div className="min-h-screen bg-[#f7faf7] px-4 py-8 sm:px-6 lg:px-8">

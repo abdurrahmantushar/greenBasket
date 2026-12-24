@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
 import { api } from "@/lib/axios";
 import { motion } from "framer-motion";
@@ -90,7 +90,10 @@ const statusConfig: Record<
 };
 
 export default function ManagerStoreRequestPage() {
+  const router = useRouter();
   const { data: session, isPending: sessionLoading } = useSession();
+
+  const isManager = session?.user?.role === "manager";
 
   const [store, setStore] = useState<StoreData | null>(null);
   const [form, setForm] = useState<StoreForm>(initialForm);
@@ -98,9 +101,17 @@ export default function ManagerStoreRequestPage() {
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState("");
 
-  const isManager = session?.user?.role === "manager";
+  useEffect(() => {
+    if (sessionLoading) return;
+
+    if (!session || !isManager) {
+      router.replace("/");
+    }
+  }, [sessionLoading, session, isManager, router]);
 
   const fetchMyStore = useCallback(async () => {
+    if (sessionLoading || !isManager) return;
+
     try {
       setLoading(true);
       setLoadError("");
@@ -131,15 +142,13 @@ export default function ManagerStoreRequestPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [sessionLoading, isManager]);
 
   useEffect(() => {
-    if (!sessionLoading && isManager) {
-      void fetchMyStore();
-    } else if (!sessionLoading && session?.user) {
-      setLoading(false);
-    }
-  }, [sessionLoading, isManager, session, fetchMyStore]);
+    if (sessionLoading || !session || !isManager) return;
+
+    void fetchMyStore();
+  }, [sessionLoading, session, isManager, fetchMyStore]);
 
   const handleNameChange = (value: string) => {
     setForm((previous) => ({
@@ -155,6 +164,8 @@ export default function ManagerStoreRequestPage() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (sessionLoading || !isManager) return;
 
     if (form.slug.length < 2) {
       toast.error("Please enter a valid store name");
@@ -187,26 +198,12 @@ export default function ManagerStoreRequestPage() {
     }
   };
 
-  if (sessionLoading || loading) {
+  if (sessionLoading || !session || !isManager) return null;
+
+  if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-green-600 border-t-transparent" />
-      </div>
-    );
-  }
-
-  if (!session?.user || !isManager) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center p-5">
-        <div className="max-w-md rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
-          <AlertCircle className="mx-auto mb-4 h-12 w-12 text-red-500" />
-          <h2 className="text-xl font-bold text-gray-900">
-            Access Restricted
-          </h2>
-          <p className="mt-2 text-sm text-gray-500">
-            Only approved managers can access this page.
-          </p>
-        </div>
       </div>
     );
   }

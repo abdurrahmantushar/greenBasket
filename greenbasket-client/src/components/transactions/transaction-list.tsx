@@ -32,8 +32,12 @@ const statusBadge: Record<TransactionStatus, string> = {
 interface TransactionListProps {
   admin?: boolean;
 }
+import { useRouter } from "next/navigation";
+import { useSession } from "@/lib/auth-client";
 
 export default function TransactionList({ admin = false }: TransactionListProps) {
+    const router = useRouter();
+    const { data: session, isPending } = useSession();
   const [data, setData] = useState<TransactionListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +76,17 @@ export default function TransactionList({ admin = false }: TransactionListProps)
     setPage(1);
     setQuery(search.trim());
   };
+  useEffect(() => {
+    if (isPending) return;
 
+    if (!session || session.user.role !== "admin") {
+      router.push("/");
+    }
+  }, [session, isPending, router]);
+
+  if (isPending || !session || session.user.role !== "admin") {
+    return null;
+  }
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">

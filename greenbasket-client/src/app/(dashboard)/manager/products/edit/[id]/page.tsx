@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -75,6 +74,9 @@ export default function EditProductPage() {
 
   const { data: session, isPending } = useSession();
 
+  const isManager = session?.user?.role === "manager";
+  const userId = session?.user?.id;
+
   const [form, setForm] = useState<ProductForm>({
     name: "",
     slug: "",
@@ -95,8 +97,13 @@ export default function EditProductPage() {
   const [submitting, setSubmitting] = useState(false);
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
 
-  const userId = session?.user?.id;
-  const userRole = session?.user?.role;
+  useEffect(() => {
+    if (isPending) return;
+
+    if (!session || !isManager) {
+      router.replace("/");
+    }
+  }, [session, isPending, isManager, router]);
 
   const updateField = <K extends keyof ProductForm>(
     field: K,
@@ -109,7 +116,7 @@ export default function EditProductPage() {
   };
 
   const fetchProductData = useCallback(async () => {
-    if (!userId || !productId) return;
+    if (isPending || !isManager || !userId || !productId) return;
 
     setLoading(true);
 
@@ -176,18 +183,13 @@ export default function EditProductPage() {
     } finally {
       setLoading(false);
     }
-  }, [userId, productId, router]);
+  }, [userId, productId, router, isPending, isManager]);
 
   useEffect(() => {
-    if (isPending) return;
+    if (isPending || !session || !isManager) return;
 
-    if (!userId || userRole !== "manager") {
-      setLoading(false);
-      return;
-    }
-
-    fetchProductData();
-  }, [isPending, userId, userRole, fetchProductData]);
+    void fetchProductData();
+  }, [session, isPending, isManager, fetchProductData]);
 
   const handleNameChange = (value: string) => {
     setForm((previous) => ({
@@ -202,10 +204,7 @@ export default function EditProductPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (userRole !== "manager") {
-      toast.error("Only managers can update products.");
-      return;
-    }
+    if (isPending || !isManager) return;
 
     const price = Number(form.price);
     const discount = Number(form.discount);
@@ -277,7 +276,9 @@ export default function EditProductPage() {
     }
   };
 
-  if (isPending || loading) {
+  if (isPending || !session || !isManager) return null;
+
+  if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -285,28 +286,6 @@ export default function EditProductPage() {
           <p className="text-sm text-gray-500">
             Loading product information...
           </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!userId || userRole !== "manager") {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center p-5">
-        <div className="max-w-md rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
-          <AlertCircle className="mx-auto mb-4 h-12 w-12 text-red-500" />
-          <h2 className="text-xl font-bold text-gray-900">
-            Access Restricted
-          </h2>
-          <p className="mt-2 text-sm text-gray-500">
-            Only store managers can edit products.
-          </p>
-          <Link
-            href="/manager"
-            className="mt-5 inline-flex rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white"
-          >
-            Back to Dashboard
-          </Link>
         </div>
       </div>
     );

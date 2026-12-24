@@ -1,8 +1,8 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   Area,
@@ -28,7 +28,6 @@ import {
   ShoppingBag,
   Wallet,
   Clock3,
-  ShieldCheck,
   CreditCard,
   Boxes,
   Tags,
@@ -64,7 +63,9 @@ const formatCurrency = (amount: number) =>
   })}`;
 
 export default function AdminDashboardPage() {
+  const router = useRouter();
   const { data: session, isPending } = useSession();
+  const isAdmin = session?.user?.role === "admin";
 
   const [period, setPeriod] = useState<DashboardPeriod>("Daily");
   const [dashboard, setDashboard] = useState<AdminDashboardData | null>(null);
@@ -73,6 +74,16 @@ export default function AdminDashboardPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    if (isPending) return;
+
+    if (!session || !isAdmin) {
+      router.replace("/");
+    }
+  }, [session, isPending, isAdmin, router]);
+
+  useEffect(() => {
+    if (isPending || !session || !isAdmin) return;
+
     let isMounted = true;
 
     const fetchDashboard = async () => {
@@ -100,12 +111,12 @@ export default function AdminDashboardPage() {
       }
     };
 
-    fetchDashboard();
+    void fetchDashboard();
 
     return () => {
       isMounted = false;
     };
-  }, [period, refreshKey]);
+  }, [period, refreshKey, isPending, session, isAdmin]);
 
   const userName = isPending ? "Admin" : session?.user?.name || "Admin";
 
@@ -132,7 +143,7 @@ export default function AdminDashboardPage() {
           value: dashboard.stats.totalManagers.toLocaleString(),
           change: "Live",
           description: "Registered managers",
-          icon: ShieldCheck,
+          icon: UserRoundCheck,
           tone: "green",
         },
         {
@@ -226,6 +237,10 @@ export default function AdminDashboardPage() {
     },
   ];
 
+  if (isPending || !session || !isAdmin) {
+    return null;
+  }
+
   if (loading && !dashboard) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
@@ -260,7 +275,6 @@ export default function AdminDashboardPage() {
       </div>
     );
   }
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">

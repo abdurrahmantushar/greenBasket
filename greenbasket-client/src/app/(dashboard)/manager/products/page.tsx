@@ -1,8 +1,7 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus,
@@ -31,6 +30,7 @@ import {
   categoryService,
   type Category,
 } from "@/services/category.service";
+import Link from "next/link";
 
 interface Product {
   _id: string;
@@ -88,7 +88,11 @@ const formatPrice = (price: number) =>
   `৳${Number(price || 0).toLocaleString("en-BD")}`;
 
 export default function ManagerProductsPage() {
+  const router = useRouter();
   const { data: session, isPending } = useSession();
+
+  const isManager = session?.user?.role === "manager";
+  const userId = session?.user?.id;
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -113,12 +117,17 @@ export default function ManagerProductsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [deactivating, setDeactivating] = useState(false);
 
-  const userId = session?.user?.id;
-  const userRole = session?.user?.role;
+  useEffect(() => {
+    if (isPending) return;
+
+    if (!session || !isManager) {
+      router.replace("/");
+    }
+  }, [session, isPending, isManager, router]);
 
   const fetchProducts = useCallback(
     async (showRefresh = false) => {
-      if (!userId) return;
+      if (isPending || !isManager || !userId) return;
 
       if (showRefresh) {
         setRefreshing(true);
@@ -205,19 +214,14 @@ export default function ManagerProductsPage() {
         setRefreshing(false);
       }
     },
-    [userId, page, sort],
+    [userId, page, sort, isPending, isManager],
   );
 
   useEffect(() => {
-    if (isPending) return;
+    if (isPending || !session || !isManager) return;
 
-    if (!userId || userRole !== "manager") {
-      setLoading(false);
-      return;
-    }
-
-    fetchProducts();
-  }, [isPending, userId, userRole, fetchProducts]);
+    void fetchProducts();
+  }, [session, isPending, isManager, fetchProducts]);
 
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
@@ -265,7 +269,7 @@ export default function ManagerProductsPage() {
   }, [products, pagination.total]);
 
   const handleDeactivate = async () => {
-    if (!deleteTarget) return;
+    if (!isManager || !deleteTarget) return;
 
     setDeactivating(true);
 
@@ -292,6 +296,8 @@ export default function ManagerProductsPage() {
   };
 
   const resetFilters = () => {
+    if (!isManager) return;
+
     setSearch("");
     setCategoryFilter("all");
     setStatusFilter("all");
@@ -299,7 +305,9 @@ export default function ManagerProductsPage() {
     setPage(1);
   };
 
-  if (isPending || loading) {
+  if (isPending || !session || !isManager) return null;
+
+  if (loading) {
     return (
       <div className="flex min-h-[65vh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -307,28 +315,6 @@ export default function ManagerProductsPage() {
           <p className="text-sm font-medium text-gray-500">
             Loading your products...
           </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!userId || userRole !== "manager") {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center p-5">
-        <div className="max-w-md rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
-          <XCircle className="mx-auto mb-4 h-12 w-12 text-red-500" />
-          <h2 className="text-xl font-bold text-gray-900">
-            Access Restricted
-          </h2>
-          <p className="mt-2 text-sm text-gray-500">
-            Only store managers can access product management.
-          </p>
-          <Link
-            href="/"
-            className="mt-5 inline-flex rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white"
-          >
-            Back to Home
-          </Link>
         </div>
       </div>
     );

@@ -1,9 +1,8 @@
-
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
@@ -19,6 +18,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { orderService, type Order } from "@/services/order.service";
+import { useSession } from "@/lib/auth-client";
 
 const steps = [
   {
@@ -71,14 +71,17 @@ const getPaymentMethod = (method: string) =>
   method === "cod" ? "Cash on Delivery" : "SSLCommerz";
 
 function TrackOrderContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const orderId = searchParams.get("orderId");
+  const { data: session, isPending } = useSession();
 
   const [searchId, setSearchId] = useState("");
   const [order, setOrder] = useState<Order | null>(null);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const isCustomer = session?.user?.role === "customer";
 
   const fetchOrder = useCallback(async (id: string) => {
     const value = id.trim();
@@ -113,14 +116,25 @@ function TrackOrderContent() {
   }, []);
 
   useEffect(() => {
-    if (!orderId) return;
+    if (isPending) return;
+
+    if (!session || !isCustomer) {
+      router.replace("/");
+    }
+  }, [session, isPending, isCustomer, router]);
+
+  useEffect(() => {
+    if (isPending || !isCustomer || !orderId) return;
 
     setSearchId(orderId);
     void fetchOrder(orderId);
-  }, [orderId, fetchOrder]);
+  }, [orderId, fetchOrder, isPending, isCustomer]);
 
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (isPending || !isCustomer) return;
+
     void fetchOrder(searchId);
   };
 
@@ -138,7 +152,7 @@ function TrackOrderContent() {
       : 0;
 
   const isCancelled = currentStatus === "cancelled";
-  const isPending = currentStatus === "pending";
+  const isPendingOrder = currentStatus === "pending";
 
   const deliveryAddress = order?.deliveryAddress;
   const storeName =
@@ -146,6 +160,9 @@ function TrackOrderContent() {
       ? order.storeId.name
       : "GreenBasket Store";
 
+  if (isPending || !session || !isCustomer) {
+    return null;
+  }
   return (
     <div className="space-y-7 pb-8">
       <div className="flex flex-col gap-2">

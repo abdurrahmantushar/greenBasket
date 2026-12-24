@@ -1,7 +1,8 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useSession } from "@/lib/auth-client";
 import { api } from "@/lib/axios";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
@@ -39,6 +40,10 @@ interface StoreRequest {
 }
 
 export default function AdminStoreRequestsPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const isAdmin = session?.user?.role === "admin";
+
   const [requests, setRequests] = useState<StoreRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -48,6 +53,8 @@ export default function AdminStoreRequestsPage() {
   const [processing, setProcessing] = useState(false);
 
   const fetchRequests = useCallback(async () => {
+    if (isPending || !isAdmin) return;
+
     try {
       setLoading(true);
       const response = await api.get("/stores/pending");
@@ -59,13 +66,22 @@ export default function AdminStoreRequestsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isPending, isAdmin]);
 
   useEffect(() => {
+    if (isPending) return;
+
+    if (!session || !isAdmin) {
+      router.replace("/");
+      return;
+    }
+
     void fetchRequests();
-  }, [fetchRequests]);
+  }, [session, isPending, isAdmin, router, fetchRequests]);
 
   const handleApprove = async (store: StoreRequest) => {
+    if (!isAdmin) return;
+
     const confirmed = window.confirm(
       `Are you sure you want to approve "${store.name}"?`,
     );
@@ -88,7 +104,7 @@ export default function AdminStoreRequestsPage() {
   };
 
   const handleReject = async () => {
-    if (!rejectingStore) return;
+    if (!isAdmin || !rejectingStore) return;
 
     const reason = rejectionReason.trim();
 
@@ -130,7 +146,9 @@ export default function AdminStoreRequestsPage() {
     );
   });
 
-  return (
+  if (isPending || !session || !isAdmin) {
+    return null;
+  }return (
     <div className="mx-auto max-w-7xl space-y-7 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>

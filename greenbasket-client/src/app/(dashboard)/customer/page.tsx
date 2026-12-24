@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { useSession } from "@/lib/auth-client";
+import { useRouter } from "next/navigation";
 import {
   ShoppingBag,
   Clock3,
@@ -29,7 +30,10 @@ import {
   StatusBadge,
   type StatItem,
 } from "@/components/dashboard/dashboard-shared";
-import { dashboardService, type CustomerDashboardData } from "@/services/dashboard.service";
+import {
+  dashboardService,
+  type CustomerDashboardData,
+} from "@/services/dashboard.service";
 import { wishlistService } from "@/services/wishlist.service";
 
 const formatCurrency = (amount: number) =>
@@ -89,14 +93,24 @@ const orderOverviewConfig = [
 ];
 
 export default function CustomerDashboard() {
+  const router = useRouter();
   const { data: session, isPending } = useSession();
 
   const [dashboard, setDashboard] = useState<CustomerDashboardData | null>(null);
   const [wishlistCount, setWishlistCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const isCustomer = session?.user?.role === "customer";
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [currentDate, setCurrentDate] = useState("");
+
+  useEffect(() => {
+    if (isPending) return;
+
+    if (!session || session.user.role !== "customer") {
+      router.replace("/");
+    }
+  }, [session, isPending, router]);
 
   useEffect(() => {
     setCurrentDate(
@@ -109,6 +123,8 @@ export default function CustomerDashboard() {
   }, []);
 
   useEffect(() => {
+    if (isPending || !isCustomer) return;
+
     let isMounted = true;
 
     const fetchDashboard = async () => {
@@ -149,7 +165,7 @@ export default function CustomerDashboard() {
     return () => {
       isMounted = false;
     };
-  }, [refreshKey]);
+  }, [refreshKey, isPending, isCustomer]);
 
   const user = session?.user;
   const userName = user?.name || "Customer";
@@ -200,6 +216,10 @@ export default function CustomerDashboard() {
         value: dashboard.stats[item.key].toLocaleString(),
       }))
     : [];
+
+  if (isPending || !session || !isCustomer) {
+    return null;
+  }
 
   if (loading && !dashboard) {
     return (

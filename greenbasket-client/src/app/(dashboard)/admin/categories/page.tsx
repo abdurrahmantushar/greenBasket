@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -31,7 +31,13 @@ const initialForm: CategoryPayload = {
   image: "",
 };
 
+import { useSession } from "@/lib/auth-client";
+
 export default function AdminCategoriesPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const isAdmin = session?.user?.role === "admin";
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -43,6 +49,8 @@ export default function AdminCategoriesPage() {
   const [deleting, setDeleting] = useState(false);
 
   const fetchCategories = useCallback(async () => {
+    if (isPending || !isAdmin) return;
+
     try {
       setLoading(true);
       const result = await categoryService.getAllCategories();
@@ -54,11 +62,18 @@ export default function AdminCategoriesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isPending, isAdmin]);
 
   useEffect(() => {
-    fetchCategories();
-  }, [fetchCategories]);
+    if (isPending) return;
+
+    if (!session || !isAdmin) {
+      router.replace("/");
+      return;
+    }
+
+    void fetchCategories();
+  }, [session, isPending, isAdmin, router, fetchCategories]);
 
   const filteredCategories = categories.filter((category) =>
     `${category.name} ${category.slug}`
@@ -100,6 +115,8 @@ export default function AdminCategoriesPage() {
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
+    if (!isAdmin) return;
+
     if (!form.name.trim() || !form.slug.trim()) {
       toast.error("Category name and slug are required");
       return;
@@ -137,7 +154,7 @@ export default function AdminCategoriesPage() {
   };
 
   const handleDeactivate = async () => {
-    if (!deletingCategory) return;
+    if (!deletingCategory || !isAdmin) return;
 
     try {
       setDeleting(true);
@@ -154,6 +171,9 @@ export default function AdminCategoriesPage() {
     }
   };
 
+  if (isPending || !session || !isAdmin) {
+    return null;
+  }
   return (
     <div className="min-h-screen bg-[#F6FAF6] p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl space-y-7">
@@ -301,11 +321,10 @@ export default function AdminCategoriesPage() {
                           {category.name}
                         </h3>
                         <span
-                          className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${
-                            category.isActive
-                              ? "bg-green-50 text-green-700"
-                              : "bg-gray-100 text-gray-500"
-                          }`}
+                          className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${category.isActive
+                            ? "bg-green-50 text-green-700"
+                            : "bg-gray-100 text-gray-500"
+                            }`}
                         >
                           {category.isActive ? "ACTIVE" : "INACTIVE"}
                         </span>

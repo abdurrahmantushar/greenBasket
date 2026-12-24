@@ -1,8 +1,8 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   Search,
@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/axios";
+import { useSession } from "@/lib/auth-client";
 
 type StoreInfo = {
   _id: string;
@@ -48,6 +49,10 @@ const statusStyles: Record<string, string> = {
 };
 
 export default function StoreManagersPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const isAdmin = session?.user?.role === "admin";
+
   const [managers, setManagers] = useState<Manager[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -58,6 +63,8 @@ export default function StoreManagersPage() {
   const [assigning, setAssigning] = useState(false);
 
   const fetchManagers = useCallback(async () => {
+    if (isPending || !isAdmin) return;
+
     try {
       setLoading(true);
       const response = await api.get("/users/managers");
@@ -69,9 +76,11 @@ export default function StoreManagersPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isPending, isAdmin]);
 
   const fetchStores = async () => {
+    if (isPending || !isAdmin) return;
+
     try {
       const response = await api.get("/stores");
       setStores(response.data.data || []);
@@ -83,8 +92,15 @@ export default function StoreManagersPage() {
   };
 
   useEffect(() => {
-    fetchManagers();
-  }, [fetchManagers]);
+    if (isPending) return;
+
+    if (!session || !isAdmin) {
+      router.replace("/");
+      return;
+    }
+
+    void fetchManagers();
+  }, [session, isPending, isAdmin, router, fetchManagers]);
 
   const filteredManagers = useMemo(() => {
     return managers.filter((manager) => {
@@ -142,12 +158,16 @@ export default function StoreManagersPage() {
   );
 
   const openAssignModal = async (manager: Manager) => {
+    if (!isAdmin) return;
+
     setSelectedManager(manager);
     setSelectedStoreId(manager.assignedStore?._id || "");
     await fetchStores();
   };
 
   const handleAssignStore = async () => {
+    if (!isAdmin) return;
+
     if (!selectedManager || !selectedStoreId) {
       toast.error("Please select a store");
       return;
@@ -171,6 +191,11 @@ export default function StoreManagersPage() {
       setAssigning(false);
     }
   };
+
+  if (isPending || !session || !isAdmin) {
+    return null;
+  }
+
 
   return (
     <div className="space-y-6">
@@ -322,8 +347,8 @@ export default function StoreManagersPage() {
 
                   <span
                     className={`rounded-full px-2.5 py-1 text-[10px] font-bold capitalize ${manager.assignedStore
-                        ? statusStyles[manager.assignedStore.approvalStatus]
-                        : "bg-slate-100 text-slate-500"
+                      ? statusStyles[manager.assignedStore.approvalStatus]
+                      : "bg-slate-100 text-slate-500"
                       }`}
                   >
                     {manager.assignedStore?.approvalStatus || "Unassigned"}

@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   CalendarDays,
   ChevronLeft,
@@ -18,6 +18,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { motion } from "framer-motion";
+import { useSession } from "@/lib/auth-client";
 import {
   orderService,
   type Order,
@@ -93,6 +94,10 @@ const getStoreName = (order: Order) =>
     : order.storeId.name;
 
 export default function ManagerOrdersPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const isManager = session?.user?.role === "manager";
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [statusFilter, setStatusFilter] = useState<OrderStatus | "all">("all");
@@ -107,6 +112,8 @@ export default function ManagerOrdersPage() {
 
   const fetchOrders = useCallback(
     async (showRefresh = false) => {
+      if (isPending || !isManager) return;
+
       try {
         setError("");
 
@@ -136,14 +143,23 @@ export default function ManagerOrdersPage() {
         setRefreshing(false);
       }
     },
-    [page, statusFilter],
+    [page, statusFilter, isPending, isManager],
   );
 
   useEffect(() => {
+    if (isPending) return;
+
+    if (!session || !isManager) {
+      router.replace("/");
+      return;
+    }
+
     void fetchOrders();
-  }, [fetchOrders]);
+  }, [session, isPending, isManager, router, fetchOrders]);
 
   const handleFilterChange = (value: OrderStatus | "all") => {
+    if (!isManager) return;
+
     setStatusFilter(value);
     setPage(1);
     setSelectedOrder(null);
@@ -153,6 +169,8 @@ export default function ManagerOrdersPage() {
     order: Order,
     newStatus: Exclude<OrderStatus, "pending" | "cancelled">,
   ) => {
+    if (!isManager) return;
+
     try {
       setUpdatingId(order._id);
       setError("");
@@ -188,6 +206,8 @@ export default function ManagerOrdersPage() {
   };
 
   const handleCancelOrder = async (order: Order) => {
+    if (!isManager) return;
+
     const confirmed = window.confirm(
       `Are you sure you want to cancel order ${order.orderNumber}? This action cannot be undone.`,
     );
@@ -226,6 +246,8 @@ export default function ManagerOrdersPage() {
   };
 
   const openOrderDetails = async (order: Order) => {
+    if (!isManager) return;
+
     setSelectedOrder(order);
 
     try {
@@ -246,6 +268,9 @@ export default function ManagerOrdersPage() {
       new Date(a.timestamp).getTime() -
       new Date(b.timestamp).getTime(),
   );
+
+  if (isPending || !session || !isManager) return null;
+
 
   return (
     <main className="min-h-screen space-y-6 bg-[#F7FAF5] p-4 sm:p-6 lg:p-8">

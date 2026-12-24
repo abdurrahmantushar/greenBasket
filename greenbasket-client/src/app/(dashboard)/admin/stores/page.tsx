@@ -1,7 +1,7 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Plus,
   Search,
@@ -74,7 +74,9 @@ const createSlug = (value: string) =>
     .replace(/^-|-$/g, "");
 
 export default function AdminStoresPage() {
+  const router = useRouter();
   const { data: session, isPending } = useSession();
+  const isAdmin = session?.user?.role === "admin";
 
   const [stores, setStores] = useState<StoreData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,9 +96,9 @@ export default function AdminStoresPage() {
     useState<StoreData | null>(null);
   const [deactivating, setDeactivating] = useState(false);
 
-  const isAdmin = session?.user?.role === "admin";
-
   const fetchStores = useCallback(async (refresh = false) => {
+    if (isPending || !isAdmin) return;
+
     if (refresh) {
       setRefreshing(true);
     } else {
@@ -114,18 +116,19 @@ export default function AdminStoresPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [isPending, isAdmin]);
 
   useEffect(() => {
     if (isPending) return;
 
-    if (!isAdmin) {
+    if (!session || !isAdmin) {
+      router.replace("/");
       setLoading(false);
       return;
     }
 
-    fetchStores();
-  }, [isPending, isAdmin, fetchStores]);
+    void fetchStores();
+  }, [session, isPending, isAdmin, router, fetchStores]);
 
   const filteredStores = stores.filter((store) => {
     const query = search.toLowerCase().trim();
@@ -145,12 +148,16 @@ export default function AdminStoresPage() {
   };
 
   const openCreateModal = () => {
+    if (!isAdmin) return;
+
     setEditingStore(null);
     setForm(initialForm);
     setShowForm(true);
   };
 
   const openEditModal = (store: StoreData) => {
+    if (!isAdmin) return;
+
     setEditingStore(store);
     setForm({
       name: store.name,
@@ -168,6 +175,8 @@ export default function AdminStoresPage() {
     field: keyof StoreForm,
     value: string,
   ) => {
+    if (!isAdmin) return;
+
     setForm((previous) => ({
       ...previous,
       [field]: value,
@@ -179,6 +188,8 @@ export default function AdminStoresPage() {
 
   const handleSaveStore = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (!isAdmin) return;
 
     if (
       !form.name.trim() ||
@@ -229,6 +240,8 @@ export default function AdminStoresPage() {
   ) => {
     event.preventDefault();
 
+    if (!isAdmin) return;
+
     if (!assignTarget || !managerId.trim()) {
       toast.error("Please enter a valid manager ID.");
       return;
@@ -257,7 +270,7 @@ export default function AdminStoresPage() {
   };
 
   const handleDeactivate = async () => {
-    if (!deactivateTarget) return;
+    if (!isAdmin || !deactivateTarget) return;
 
     setDeactivating(true);
 
@@ -288,28 +301,16 @@ export default function AdminStoresPage() {
     return "Manager assigned";
   };
 
-  if (isPending || loading) {
+  if (isPending || !session || !isAdmin) {
+    return null;
+  }
+
+  if (loading) {
     return (
       <div className="flex min-h-[65vh] items-center justify-center">
         <div className="text-center">
           <Loader2 className="mx-auto h-9 w-9 animate-spin text-green-700" />
           <p className="mt-3 text-sm text-gray-500">Loading stores...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAdmin) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center p-5">
-        <div className="rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
-          <AlertCircle className="mx-auto h-12 w-12 text-red-500" />
-          <h2 className="mt-4 text-xl font-bold text-gray-900">
-            Access Restricted
-          </h2>
-          <p className="mt-2 text-sm text-gray-500">
-            Only administrators can manage stores.
-          </p>
         </div>
       </div>
     );

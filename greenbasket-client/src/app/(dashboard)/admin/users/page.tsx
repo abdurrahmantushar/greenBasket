@@ -1,18 +1,18 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
     Search,
     Users,
-    ShieldCheck,
     Store,
     UserRound,
     ChevronLeft,
     ChevronRight,
     Loader2,
     RefreshCw,
+    ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -46,7 +46,9 @@ const roleStyles: Record<UserRole, string> = {
 };
 
 export default function AdminUsersPage() {
+    const router = useRouter();
     const { data: session, isPending } = useSession();
+    const isAdmin = session?.user?.role === "admin";
 
     const [users, setUsers] = useState<ManagedUser[]>([]);
     const [pagination, setPagination] = useState<Pagination>({
@@ -61,9 +63,9 @@ export default function AdminUsersPage() {
     const [loading, setLoading] = useState(true);
     const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
 
-    const isAdmin = session?.user?.role === "admin";
-
     const fetchUsers = useCallback(async () => {
+        if (isPending || !isAdmin) return;
+
         try {
             setLoading(true);
 
@@ -86,13 +88,18 @@ export default function AdminUsersPage() {
         } finally {
             setLoading(false);
         }
-    }, [search, roleFilter, pagination.page, pagination.limit]);
+    }, [isPending, isAdmin, search, roleFilter, pagination.page, pagination.limit]);
 
     useEffect(() => {
-        if (isAdmin) {
-            fetchUsers();
+        if (isPending) return;
+
+        if (!session || !isAdmin) {
+            router.replace("/");
+            return;
         }
-    }, [isAdmin, fetchUsers]);
+
+        void fetchUsers();
+    }, [session, isPending, isAdmin, router, fetchUsers]);
 
     useEffect(() => {
         setPagination((previous) => ({
@@ -102,10 +109,10 @@ export default function AdminUsersPage() {
     }, [search, roleFilter]);
 
     const handleRoleChange = async (
-
         userId: string,
         newRole: UserRole,
     ) => {
+        if (!isAdmin) return;
 
         const previousUser = users.find((user) => user._id === userId);
 
@@ -150,24 +157,14 @@ export default function AdminUsersPage() {
         });
     };
 
-    if (isPending) {
+    if (isPending || !session || !isAdmin) {
+        return null;
+    }
+
+    if (loading) {
         return (
             <div className="flex min-h-[60vh] items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-[#16852B]" />
-            </div>
-        );
-    }
-
-    if (!isAdmin) {
-        return (
-            <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
-                <ShieldCheck className="mb-4 h-12 w-12 text-red-500" />
-                <h2 className="text-xl font-bold text-gray-900">
-                    Access Denied
-                </h2>
-                <p className="mt-2 text-sm text-gray-500">
-                    You do not have permission to manage users.
-                </p>
             </div>
         );
     }

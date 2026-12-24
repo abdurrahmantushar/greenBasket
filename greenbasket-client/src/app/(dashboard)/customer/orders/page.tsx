@@ -1,9 +1,9 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowRight,
@@ -27,6 +27,7 @@ import {
   type Order,
   type OrderStatus,
 } from "@/services/order.service";
+import { useSession } from "@/lib/auth-client";
 
 type DisplayStatus =
   | "Pending"
@@ -136,6 +137,10 @@ function getStoreName(order: Order) {
 }
 
 export default function CustomerOrdersPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const isCustomer = session?.user?.role === "customer";
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [activeFilter, setActiveFilter] =
     useState<OrderFilter>("All Orders");
@@ -151,6 +156,8 @@ export default function CustomerOrdersPage() {
 
   const fetchOrders = useCallback(
     async (showLoader = true) => {
+      if (isPending || !isCustomer) return;
+
       try {
         if (showLoader) {
           setLoading(true);
@@ -177,12 +184,19 @@ export default function CustomerOrdersPage() {
         setRefreshing(false);
       }
     },
-    [page],
+    [page, isPending, isCustomer],
   );
 
   useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+    if (isPending) return;
+
+    if (!session || !isCustomer) {
+      router.replace("/");
+      return;
+    }
+
+    void fetchOrders();
+  }, [session, isPending, isCustomer, router, fetchOrders]);
 
   const filteredOrders = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -250,6 +264,8 @@ export default function CustomerOrdersPage() {
   );
 
   const handleCancelOrder = async (order: Order) => {
+    if (!isCustomer) return;
+
     if (order.orderStatus !== "pending") {
       toast.error("Only pending orders can be cancelled here.");
       return;
@@ -291,6 +307,9 @@ export default function CustomerOrdersPage() {
     ).length;
   };
 
+  if (isPending || !session || !isCustomer) {
+    return null;
+  }
   return (
     <div className="space-y-7">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

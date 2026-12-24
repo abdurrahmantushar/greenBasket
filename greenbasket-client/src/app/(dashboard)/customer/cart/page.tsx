@@ -1,8 +1,9 @@
-
 "use client";
 
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,15 +12,20 @@ import {
   Trash2,
   ShoppingBag,
   Truck,
-  ShieldCheck,
   Leaf,
   ShoppingCart,
   CheckCircle2,
   Tag,
+  ShieldCheck,
 } from "lucide-react";
 import { useCart } from "@/components/cart/cart-context";
+import { useSession } from "@/lib/auth-client";
 
 export default function CartPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const isCustomer = session?.user?.role === "customer";
+
   const {
     items,
     updateQuantity,
@@ -34,6 +40,17 @@ export default function CartPage() {
 
   const total = subtotal + deliveryCharge;
 
+  useEffect(() => {
+    if (isPending) return;
+
+    if (!session || !isCustomer) {
+      router.replace("/");
+    }
+  }, [session, isPending, isCustomer, router]);
+
+  if (isPending || !session || !isCustomer) {
+    return null;
+  }
   return (
     <main className="min-h-screen bg-[#F7FAF5]">
       <section className="relative overflow-hidden bg-gradient-to-r from-[#EAF6E8] via-[#F4FAF1] to-[#F9FCF7]">

@@ -31,8 +31,12 @@ interface AdminProfile {
   createdAt?: string;
   updatedAt?: string;
 }
+import { useRouter } from "next/navigation";
+import { useSession } from "@/lib/auth-client";
 
 export default function AdminProfilePage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
   const [profile, setProfile] = useState<AdminProfile | null>(null);
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
@@ -40,6 +44,9 @@ export default function AdminProfilePage() {
   const [preview, setPreview] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  
+
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -247,6 +254,18 @@ export default function AdminProfilePage() {
   const initials = (profile.name || profile.email)
     .charAt(0)
     .toUpperCase();
+
+      useEffect(() => {
+    if (isPending) return;
+  
+    if (!session || session.user.role !== "admin") {
+      router.push("/");
+    }
+  }, [session, isPending, router]);
+  
+  if (isPending || !session || session.user.role !== "admin") {
+    return null;
+  }
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-7 pb-10">

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -13,7 +12,6 @@ import {
   Banknote,
   ShoppingBag,
   Loader2,
-  ShieldCheck,
   Truck,
   PackageCheck,
   Plus,
@@ -21,6 +19,7 @@ import {
   Home,
   BriefcaseBusiness,
   MapPinned,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/components/cart/cart-context";
@@ -35,9 +34,12 @@ import {
   addressService,
   type Address,
 } from "@/services/address.service";
+import { useSession } from "@/lib/auth-client";
 
 export default function CheckoutPage() {
   const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const isCustomer = session?.user?.role === "customer";
 
   const {
     items,
@@ -62,10 +64,20 @@ export default function CheckoutPage() {
   const [pendingSslOrders, setPendingSslOrders] = useState<Order[]>([]);
 
   useEffect(() => {
+    if (isPending) return;
+
+    if (!session || !isCustomer) {
+      router.replace("/");
+    }
+  }, [session, isPending, isCustomer, router]);
+
+  useEffect(() => {
     setPendingSslOrders([]);
   }, [paymentMethod]);
 
   useEffect(() => {
+    if (isPending || !isCustomer) return;
+
     let isMounted = true;
 
     const fetchAddresses = async () => {
@@ -100,12 +112,12 @@ export default function CheckoutPage() {
       }
     };
 
-    fetchAddresses();
+    void fetchAddresses();
 
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isPending, isCustomer]);
 
   const selectedAddress = addresses.find(
     (address) => address._id === selectedAddressId,
@@ -115,6 +127,8 @@ export default function CheckoutPage() {
     e: React.FormEvent<HTMLFormElement>,
   ) => {
     e.preventDefault();
+
+    if (isPending || !isCustomer) return;
 
     if (addressLoading) {
       toast.error("Please wait while we load your addresses.");
@@ -136,7 +150,11 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (paymentMethod === "sslcommerz" && items.length === 0 && pendingSslOrders.length === 0) {
+    if (
+      paymentMethod === "sslcommerz" &&
+      items.length === 0 &&
+      pendingSslOrders.length === 0
+    ) {
       toast.error("Your cart is empty.");
       return;
     }
@@ -180,7 +198,9 @@ export default function CheckoutPage() {
       }
 
       const unpaidSslOrders = orders.filter(
-        (order) => order.paymentMethod === "sslcommerz" && order.paymentStatus !== "paid",
+        (order) =>
+          order.paymentMethod === "sslcommerz" &&
+          order.paymentStatus !== "paid",
       );
 
       if (unpaidSslOrders.length === 0) {
@@ -197,7 +217,9 @@ export default function CheckoutPage() {
       }
 
       if (remainingOrders.length > 0) {
-        toast.info("Multiple store orders were created. Complete this payment first, then pay remaining orders from your orders page.");
+        toast.info(
+          "Multiple store orders were created. Complete this payment first, then pay remaining orders from your orders page.",
+        );
       }
 
       window.location.assign(initiation.gatewayUrl);
@@ -230,6 +252,10 @@ export default function CheckoutPage() {
     return label.charAt(0).toUpperCase() + label.slice(1);
   };
 
+  if (isPending || !session || !isCustomer) {
+    return null;
+  }
+
   if (items.length === 0 && !loading) {
     return (
       <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
@@ -251,7 +277,6 @@ export default function CheckoutPage() {
       </div>
     );
   }
-
   return (
     <div className="min-h-screen bg-[#F7FAF7] px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl">
@@ -344,20 +369,18 @@ export default function CheckoutPage() {
                           onClick={() =>
                             setSelectedAddressId(address._id)
                           }
-                          className={`relative rounded-xl border p-4 text-left transition ${
-                            isSelected
+                          className={`relative rounded-xl border p-4 text-left transition ${isSelected
                               ? "border-[#16852B] bg-green-50/70 ring-1 ring-[#16852B]"
                               : "border-gray-200 hover:border-[#16852B]/50"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div className="flex items-center gap-2.5">
                               <div
-                                className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-                                  isSelected
+                                className={`flex h-10 w-10 items-center justify-center rounded-xl ${isSelected
                                     ? "bg-[#16852B] text-white"
                                     : "bg-gray-100 text-gray-500"
-                                }`}
+                                  }`}
                               >
                                 {getAddressIcon(address.label)}
                               </div>
@@ -375,11 +398,10 @@ export default function CheckoutPage() {
                             </div>
 
                             <span
-                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                                isSelected
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isSelected
                                   ? "border-[#16852B] bg-[#16852B] text-white"
                                   : "border-gray-300"
-                              }`}
+                                }`}
                             >
                               {isSelected && (
                                 <CheckCircle2 size={14} />
@@ -444,11 +466,10 @@ export default function CheckoutPage() {
                   <button
                     type="button"
                     onClick={() => setPaymentMethod("cod")}
-                    className={`flex items-center gap-4 rounded-xl border p-4 text-left transition ${
-                      paymentMethod === "cod"
+                    className={`flex items-center gap-4 rounded-xl border p-4 text-left transition ${paymentMethod === "cod"
                         ? "border-[#16852B] bg-green-50 ring-1 ring-[#16852B]"
                         : "border-gray-200 hover:border-gray-300"
-                    }`}
+                      }`}
                   >
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#16852B] shadow-sm">
                       <Banknote size={23} />
@@ -462,22 +483,20 @@ export default function CheckoutPage() {
                       </p>
                     </div>
                     <span
-                      className={`ml-auto h-4 w-4 shrink-0 rounded-full border-2 ${
-                        paymentMethod === "cod"
+                      className={`ml-auto h-4 w-4 shrink-0 rounded-full border-2 ${paymentMethod === "cod"
                           ? "border-[#16852B] bg-[#16852B] ring-2 ring-white"
                           : "border-gray-300"
-                      }`}
+                        }`}
                     />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setPaymentMethod("sslcommerz")}
-                    className={`flex items-center gap-4 rounded-xl border p-4 text-left transition ${
-                      paymentMethod === "sslcommerz"
+                    className={`flex items-center gap-4 rounded-xl border p-4 text-left transition ${paymentMethod === "sslcommerz"
                         ? "border-[#16852B] bg-green-50 ring-1 ring-[#16852B]"
                         : "border-gray-200 hover:border-gray-300"
-                    }`}
+                      }`}
                   >
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-[#16852B] shadow-sm">
                       <CreditCard size={22} />
@@ -491,11 +510,10 @@ export default function CheckoutPage() {
                       </p>
                     </div>
                     <span
-                      className={`ml-auto h-4 w-4 shrink-0 rounded-full border-2 ${
-                        paymentMethod === "sslcommerz"
+                      className={`ml-auto h-4 w-4 shrink-0 rounded-full border-2 ${paymentMethod === "sslcommerz"
                           ? "border-[#16852B] bg-[#16852B] ring-2 ring-white"
                           : "border-gray-300"
-                      }`}
+                        }`}
                     />
                   </button>
                 </div>

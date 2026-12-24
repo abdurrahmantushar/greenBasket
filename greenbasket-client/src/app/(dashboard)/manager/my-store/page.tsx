@@ -1,8 +1,8 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth-client";
 import { api } from "@/lib/axios";
 import { motion } from "framer-motion";
@@ -78,13 +78,17 @@ const statusConfig: Record<
 };
 
 export default function ManagerMyStorePage() {
+  const router = useRouter();
   const { data: session, isPending: sessionLoading } = useSession();
+  const isManager = session?.user?.role === "manager";
 
   const [store, setStore] = useState<StoreData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const fetchMyStore = useCallback(async () => {
+    if (sessionLoading || !isManager) return;
+
     try {
       setLoading(true);
       setError("");
@@ -99,36 +103,27 @@ export default function ManagerMyStorePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [sessionLoading, isManager]);
 
   useEffect(() => {
-    if (!sessionLoading && session?.user?.role === "manager") {
-      void fetchMyStore();
-    } else if (!sessionLoading) {
-      setLoading(false);
-    }
-  }, [sessionLoading, session, fetchMyStore]);
+    if (sessionLoading) return;
 
-  if (sessionLoading || loading) {
+    if (!session || !isManager) {
+      router.replace("/");
+      return;
+    }
+
+    void fetchMyStore();
+  }, [sessionLoading, session, isManager, router, fetchMyStore]);
+
+  if (sessionLoading || !session || !isManager) {
+    return null;
+  }
+
+  if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-green-600 border-t-transparent" />
-      </div>
-    );
-  }
-
-  if (session?.user?.role !== "manager") {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center p-5">
-        <div className="rounded-2xl border border-red-100 bg-white p-8 text-center shadow-sm">
-          <AlertCircle className="mx-auto mb-3 h-10 w-10 text-red-500" />
-          <h2 className="text-xl font-bold text-gray-900">
-            Access Restricted
-          </h2>
-          <p className="mt-2 text-sm text-gray-500">
-            Only managers can access this page.
-          </p>
-        </div>
       </div>
     );
   }
@@ -169,7 +164,6 @@ export default function ManagerMyStorePage() {
 
   const status = statusConfig[store.approvalStatus];
   const StatusIcon = status.icon;
-
   return (
     <div className="mx-auto max-w-6xl space-y-7 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
