@@ -45,7 +45,7 @@ orderRoutes.get(
 
 orderRoutes.patch(
   "/:id/cancel",
-  authorizeRoles("customer"),
+  authorizeRoles("customer", "manager", "admin"),
   validate(orderIdSchema),
   orderController.cancelOrder,
 );

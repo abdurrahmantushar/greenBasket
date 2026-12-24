@@ -6,7 +6,11 @@ import { ApiError } from "../../utils/ApiError.js";
 import { Cart } from "../cart/cart.model.js";
 import { Product } from "../products/product.model.js";
 import { Store } from "../stores/store.model.js";
-import { Order, type IOrderItem, type OrderStatus } from "./order.model.js";
+import {
+  Order,
+  type IOrderItem,
+  type OrderStatus,
+} from "./order.model.js";
 
 interface OrderUser {
   id: string;
@@ -185,6 +189,14 @@ export const orderService = {
             paymentMethod: data.paymentMethod,
             paymentStatus: "pending" as const,
             orderStatus: "pending" as const,
+            statusHistory: [
+              {
+                status: "pending" as const,
+                updatedBy: userId,
+                updatedByRole: "customer" as const,
+                timestamp: new Date(),
+              },
+            ],
             note: data.note,
           });
         }
@@ -309,8 +321,8 @@ export const orderService = {
   },
 
   async cancelOrder(orderId: string, user: OrderUser) {
-    if (user.role !== "customer") {
-      throw new ApiError(403, "Only customers can cancel orders");
+    if (!["customer", "manager", "admin"].includes(user.role)) {
+      throw new ApiError(403, "You do not have permission to cancel orders");
     }
 
     if (!mongoose.isValidObjectId(orderId)) {
@@ -323,19 +335,56 @@ export const orderService = {
       let cancelledOrder = null;
 
       await session.withTransaction(async () => {
-        const order = await Order.findOne({
-          _id: orderId,
-          userId: user.id,
-        }).session(session);
+        const order = await Order.findById(orderId).session(session);
 
         if (!order) {
           throw new ApiError(404, "Order not found");
         }
 
-        if (order.orderStatus !== "pending") {
+        if (user.role === "customer") {
+          if (String(order.userId) !== String(user.id)) {
+            throw new ApiError(403, "You cannot cancel this order");
+          }
+
+          if (order.orderStatus !== "pending") {
+            throw new ApiError(
+              400,
+              "Customers can only cancel pending orders",
+            );
+          }
+        }
+
+        if (user.role === "manager") {
+          const store = await Store.findById(order.storeId).session(session);
+
+          if (!store || String(store.managerId) !== String(user.id)) {
+            throw new ApiError(
+              403,
+              "You cannot cancel this store's order",
+            );
+          }
+
+          if (
+            !["pending", "confirmed", "processing"].includes(
+              order.orderStatus,
+            )
+          ) {
+            throw new ApiError(
+              400,
+              "Managers can only cancel pending, confirmed, or processing orders",
+            );
+          }
+        }
+
+        if (
+          user.role === "admin" &&
+          !["pending", "confirmed", "processing"].includes(
+            order.orderStatus,
+          )
+        ) {
           throw new ApiError(
             400,
-            "Only pending orders can be cancelled",
+            "This order can no longer be cancelled",
           );
         }
 
@@ -355,6 +404,14 @@ export const orderService = {
         }
 
         order.orderStatus = "cancelled";
+        order.statusHistory = order.statusHistory ?? [];
+        order.statusHistory.push({
+          status: "cancelled",
+          updatedBy: user.id,
+          updatedByRole: user.role,
+          timestamp: new Date(),
+        });
+
         cancelledOrder = await order.save({ session });
       });
 
@@ -376,9 +433,9 @@ export const orderService = {
     const order = await getOrderAccess(orderId, user);
 
     const allowedTransitions: Record<OrderStatus, OrderStatus[]> = {
-      pending: ["confirmed", "cancelled"],
-      confirmed: ["processing", "cancelled"],
-      processing: ["ready_for_delivery", "cancelled"],
+      pending: ["confirmed"],
+      confirmed: ["processing"],
+      processing: ["ready_for_delivery"],
       ready_for_delivery: ["out_for_delivery"],
       out_for_delivery: ["delivered"],
       delivered: [],
@@ -395,6 +452,13 @@ export const orderService = {
     }
 
     order.orderStatus = orderStatus;
+    order.statusHistory = order.statusHistory ?? [];
+    order.statusHistory.push({
+      status: orderStatus,
+      updatedBy: user.id,
+      updatedByRole: user.role,
+      timestamp: new Date(),
+    });
 
     return order.save();
   },
