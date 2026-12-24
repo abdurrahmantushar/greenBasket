@@ -20,6 +20,15 @@ export type PaymentStatus =
   | "failed"
   | "refunded";
 
+export type OrderUpdatedByRole = "admin" | "manager" | "customer";
+
+export interface OrderStatusHistory {
+  status: OrderStatus;
+  updatedBy: string;
+  updatedByRole: OrderUpdatedByRole;
+  timestamp: string;
+}
+
 export interface DeliveryAddress {
   name: string;
   phone: string;
@@ -52,6 +61,7 @@ export interface Order {
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
+  statusHistory: OrderStatusHistory[];
   note?: string;
   createdAt: string;
   updatedAt: string;
