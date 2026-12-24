@@ -39,6 +39,7 @@ const stockSchema = z.object({
 });
 
 const recommendationsSchema = z.object({
+  query: optionalText(120),
   category: optionalText(60),
   maxPrice: optionalPrice,
   preferFeatured: z.boolean().optional(),
@@ -60,7 +61,7 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "search_products",
     description:
-      "Search the real GreenBasket grocery catalog using keywords, category, price range, discount or availability. Returns only public product data.",
+      "Search the real GreenBasket grocery catalog using product keywords, category, price range, discount or availability. Use this for specific product searches and grocery ingredient searches. Returns only public product data.",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -146,13 +147,18 @@ export const CHATBOT_FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "get_recommendations",
     description:
-      "Get real in-stock grocery product recommendations from the database using category, budget and featured status.",
+      "Get personalized, real in-stock grocery recommendations from the GreenBasket database. Use query for broad needs such as healthy breakfast, high-protein foods, snacks, cooking ingredients or family groceries. Use category for a known catalogue category and maxPrice for a budget. Never assume a category exists without checking.",
     parameters: {
       type: Type.OBJECT,
       properties: {
+        query: {
+          type: Type.STRING,
+          description:
+            "Natural-language grocery need or product keywords, such as healthy breakfast, oats, fruits, high-protein foods or cooking ingredients.",
+        },
         category: {
           type: Type.STRING,
-          description: "Optional category name.",
+          description: "Optional actual GreenBasket category name.",
         },
         maxPrice: {
           type: Type.NUMBER,

@@ -23,10 +23,12 @@ import {
 import { CHATBOT_SYSTEM_INSTRUCTION } from "./chatbot.system.js";
 
 const MAX_MESSAGE_LENGTH = 500;
-const MAX_TOOL_ROUNDS = 3;
+const MAX_TOOL_ROUNDS = 5;
 const MAX_GEMINI_ATTEMPTS = 3;
+
 const GEMINI_ERROR_MESSAGE =
   "The grocery assistant is temporarily unavailable. Please try again shortly.";
+
 const CATALOG_ERROR_MESSAGE =
   "Product information is temporarily unavailable. Please try again shortly.";
 
@@ -136,10 +138,9 @@ const logChatbotError = (label: string, error: unknown) => {
 };
 
 export const chatbotService = {
-
   async sendMessage(input: unknown): Promise<ChatbotResponse> {
     const message = validateMessage(input);
-    
+
     if (isPrivacyOrInjectionRequest(message)) {
       return {
         reply: containsBangla(message)
@@ -156,7 +157,9 @@ export const chatbotService = {
         parts: [{ text: message }],
       },
     ];
-  console.log("[Chatbot] Request received");
+
+    console.log("[Chatbot] Request received");
+
     const products = new Map<string, ChatbotProduct>();
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
@@ -171,9 +174,12 @@ export const chatbotService = {
       }
 
       const calls = response.functionCalls ?? [];
-      
 
-      if (calls.length === 0 || round === MAX_TOOL_ROUNDS) {
+      console.log(
+        `[Chatbot] Tool round ${round + 1} | Function calls: ${calls.length}`,
+      );
+
+      if (calls.length === 0) {
         const reply = response.text?.trim() ?? "";
 
         if (!reply) {
@@ -187,6 +193,14 @@ export const chatbotService = {
           products: Array.from(products.values()),
           blocked: false,
         };
+      }
+
+      if (round === MAX_TOOL_ROUNDS) {
+        console.error(
+          "[Chatbot] Maximum tool execution rounds reached.",
+        );
+
+        throw new ApiError(503, GEMINI_ERROR_MESSAGE);
       }
 
       const modelContent = response.candidates?.[0]?.content;
@@ -209,6 +223,8 @@ export const chatbotService = {
           continue;
         }
 
+        console.log(`[Chatbot] Executing tool: ${call.name}`);
+
         try {
           const result = await executeChatbotTool(
             call.name,
@@ -216,6 +232,10 @@ export const chatbotService = {
           );
 
           collectProducts(result, products);
+
+          console.log(
+            `[Chatbot] Tool completed: ${call.name} | Products: ${result.products.length}`,
+          );
 
           functionResponseParts.push({
             functionResponse: {
@@ -246,16 +266,16 @@ export const chatbotService = {
         }
       }
 
-      contents.push(modelContent);
-
-      if (functionResponseParts.length > 0) {
-        contents.push({
-          role: "user",
-          parts: functionResponseParts,
-        });
-      } else {
+      if (functionResponseParts.length === 0) {
         throw new ApiError(503, GEMINI_ERROR_MESSAGE);
       }
+
+      contents.push(modelContent);
+
+      contents.push({
+        role: "user",
+        parts: functionResponseParts,
+      });
     }
 
     throw new ApiError(503, GEMINI_ERROR_MESSAGE);
