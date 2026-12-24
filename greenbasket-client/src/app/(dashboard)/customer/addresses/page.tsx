@@ -226,7 +226,7 @@ export default function CustomerAddressesPage() {
           ? error.message
           : "Failed to delete address",
       );
-    } finally {
+  } finally {
       setActionLoading(null);
     }
   };

@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   Bot,
   X,
@@ -78,6 +80,78 @@ function ProductCard({ product }: { product: ChatbotProduct }) {
         )}
       </div>
     </Link>
+  );
+}
+
+function AssistantMessage({ content }: { content: string }) {
+  return (
+    <div className="chatbot-markdown min-w-0 text-[13px] leading-[1.75] text-gray-700">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          p: ({ children }) => (
+            <p className="mb-3 last:mb-0 break-words">{children}</p>
+          ),
+          strong: ({ children }) => (
+            <strong className="font-bold text-gray-900">{children}</strong>
+          ),
+          em: ({ children }) => (
+            <em className="italic text-gray-700">{children}</em>
+          ),
+          h1: ({ children }) => (
+            <h1 className="mb-3 mt-4 text-lg font-bold text-gray-900 first:mt-0">
+              {children}
+            </h1>
+          ),
+          h2: ({ children }) => (
+            <h2 className="mb-2.5 mt-4 text-base font-bold text-gray-900 first:mt-0">
+              {children}
+            </h2>
+          ),
+          h3: ({ children }) => (
+            <h3 className="mb-2 mt-3 text-sm font-bold text-gray-900 first:mt-0">
+              {children}
+            </h3>
+          ),
+          ul: ({ children }) => (
+            <ul className="mb-3 ml-1 list-disc space-y-1.5 pl-4 marker:text-[#16852B] last:mb-0">
+              {children}
+            </ul>
+          ),
+          ol: ({ children }) => (
+            <ol className="mb-3 ml-1 list-decimal space-y-1.5 pl-4 marker:font-semibold marker:text-[#16852B] last:mb-0">
+              {children}
+            </ol>
+          ),
+          li: ({ children }) => (
+            <li className="break-words pl-0.5">{children}</li>
+          ),
+          blockquote: ({ children }) => (
+            <blockquote className="my-3 border-l-[3px] border-[#16852B] bg-green-50 py-2 pl-3 pr-2 text-gray-600">
+              {children}
+            </blockquote>
+          ),
+          a: ({ children, href }) => (
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#16852B] underline underline-offset-2 hover:text-[#0D6428]"
+            >
+              {children}
+            </a>
+          ),
+          hr: () => <hr className="my-3 border-gray-200" />,
+          code: ({ children }) => (
+            <code className="rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] text-[#16852B]">
+              {children}
+            </code>
+          ),
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
   );
 }
 
@@ -304,7 +378,7 @@ export default function ChatButton() {
                     key={message.id}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`flex gap-2.5 ${
+                    className={`flex min-w-0 gap-2.5 ${
                       message.role === "user"
                         ? "justify-end"
                         : "justify-start"
@@ -317,21 +391,28 @@ export default function ChatButton() {
                     )}
 
                     <div
-                      className={`max-w-[82%] ${
+                      className={`min-w-0 w-full max-w-[88%] ${
                         message.role === "user" ? "order-first" : ""
                       }`}
                     >
                       <div
-                        className={`rounded-2xl px-4 py-3 text-[13px] leading-6 ${
+                        className={`min-w-0 overflow-hidden rounded-2xl px-4 py-3 ${
                           message.role === "user"
-                            ? "rounded-br-sm bg-[#16852B] text-white"
+                            ? "rounded-br-sm bg-[#16852B] text-[13px] leading-6 text-white"
                             : message.error
-                              ? "rounded-bl-sm border border-red-100 bg-red-50 text-red-700 shadow-sm"
+                              ? "rounded-bl-sm border border-red-100 bg-red-50 text-[13px] leading-6 text-red-700 shadow-sm"
                               : "rounded-bl-sm border border-gray-100 bg-white text-gray-700 shadow-sm"
                         }`}
                       >
-                        {message.content}
+                        {message.role === "assistant" && !message.error ? (
+                          <AssistantMessage content={message.content} />
+                        ) : (
+                          <p className="whitespace-pre-wrap break-words">
+                            {message.content}
+                          </p>
+                        )}
                       </div>
+
                       {message.products && message.products.length > 0 && (
                         <div className="mt-2 space-y-2">
                           {message.products.map((product) => (
@@ -339,6 +420,7 @@ export default function ChatButton() {
                           ))}
                         </div>
                       )}
+
                       <div
                         className={`mt-1 flex items-center gap-1 text-[10px] text-gray-400 ${
                           message.role === "user"
