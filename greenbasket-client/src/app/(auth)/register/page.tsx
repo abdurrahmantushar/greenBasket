@@ -25,6 +25,7 @@ import {
   Upload,
   Trash2,
 } from "lucide-react";
+import { api } from "@/lib/axios";
 import { authClient } from "@/lib/auth-client";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -57,6 +58,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [selectedRole, setSelectedRole] = useState<AccountRole>("customer");
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export default function RegisterPage() {
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = event.target.files?.[0];
-    if (!file) return;
+    if (!file || submitting) return;
 
     if (!allowedProfileImageTypes.includes(file.type)) {
       toast.error("Please choose a JPG, JPEG, PNG or WEBP image.");
@@ -131,11 +133,29 @@ export default function RegisterPage() {
     setSubmitting(true);
 
     try {
+      let imageUrl: string | undefined;
+
+      if (profileImage) {
+        setUploadingImage(true);
+
+        const imageFormData = new FormData();
+        imageFormData.append("image", profileImage);
+
+        const { data } = await api.post<{
+          success: boolean;
+          message: string;
+          data: { imageUrl: string };
+        }>("/auth/profile-image", imageFormData);
+
+        imageUrl = data.data.imageUrl;
+      }
+
       const signUpPayload = {
         name,
         email,
         password,
         requestedRole: selectedRole,
+        ...(imageUrl ? { image: imageUrl } : {}),
       };
 
       const { error } = await authClient.signUp.email(
@@ -157,9 +177,14 @@ export default function RegisterPage() {
 
       router.push("/login");
       router.refresh();
-    } catch {
-      toast.error("Network error. Please check your connection and try again.");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Network error. Please check your connection and try again."
+      );
     } finally {
+      setUploadingImage(false);
       setSubmitting(false);
     }
   };
@@ -356,6 +381,7 @@ export default function RegisterPage() {
 
                   <button
                     type="button"
+                    disabled={submitting}
                     onClick={() => fileInputRef.current?.click()}
                     aria-label={
                       profileImageUrl
@@ -388,14 +414,17 @@ export default function RegisterPage() {
                     </p>
 
                     <p className="mt-1 text-xs leading-5 text-gray-500">
-                      {profileImage
-                        ? "Preview only — image upload will be enabled later."
-                        : "JPG, JPEG, PNG or WEBP · Max 5 MB"}
+                      {uploadingImage
+                        ? "Uploading your photo..."
+                        : profileImage
+                          ? "Ready to upload · JPG, JPEG, PNG or WEBP · Max 5 MB"
+                          : "JPG, JPEG, PNG or WEBP · Max 5 MB"}
                     </p>
 
                     {profileImage && (
                       <button
                         type="button"
+                        disabled={submitting}
                         onClick={clearProfileImage}
                         className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-[#E62E20] transition hover:underline"
                       >
@@ -574,7 +603,11 @@ export default function RegisterPage() {
                 disabled={submitting}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#16852B] text-sm font-bold text-white shadow-lg shadow-green-900/10 transition hover:bg-[#116B22] hover:shadow-green-900/20 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting ? "Creating Account..." : "Create Account"}
+                {uploadingImage
+                  ? "Uploading Image..."
+                  : submitting
+                    ? "Creating Account..."
+                    : "Create Account"}
                 <ArrowRight size={18} />
               </button>
             </form>

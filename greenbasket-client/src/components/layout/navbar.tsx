@@ -3,8 +3,8 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Search,
   Heart,
@@ -23,9 +23,11 @@ import {
   Settings,
   LogOut,
   UserCircle,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { productService, type Product } from "@/services/product.service";
 import CartDrawer from "@/components/cart/cart-drawer";
 import { useCart } from "@/components/cart/cart-context";
 import { useSession, signOut } from "@/lib/auth-client";
@@ -71,6 +73,14 @@ type UserRole = keyof typeof roleNavigation;
 
 export default function Navbar() {
   const router = useRouter();
+  const pathname = usePathname();
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [suggestions, setSuggestions] = useState<Product[]>([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsError, setSuggestionsError] = useState("");
+  const searchRequestId = useRef(0);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
@@ -211,6 +221,157 @@ useEffect(() => {
     setMobileCategoriesOpen(false);
   };
 
+  const isActiveLink = (href: string) =>
+    href === "/"
+      ? pathname === "/"
+      : pathname === href || pathname.startsWith(`${href}/`);
+
+  const clearSearch = () => {
+    searchRequestId.current += 1;
+    setSearchQuery("");
+    setSuggestions([]);
+    setSuggestionsOpen(false);
+    setSuggestionsLoading(false);
+    setSuggestionsError("");
+  };
+
+  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const query = searchQuery.trim();
+
+    searchRequestId.current += 1;
+    setSuggestionsOpen(false);
+    setSuggestions([]);
+    setSuggestionsLoading(false);
+    setSuggestionsError("");
+    closeMobileMenu();
+
+    router.push(query ? `/shop?search=${encodeURIComponent(query)}` : "/shop");
+  };
+
+  useEffect(() => {
+    const query = searchQuery.trim();
+    const requestId = ++searchRequestId.current;
+
+    if (!query) {
+      setSuggestions([]);
+      setSuggestionsLoading(false);
+      setSuggestionsError("");
+      return;
+    }
+
+    setSuggestionsLoading(true);
+    setSuggestionsError("");
+    setSuggestions([]);
+
+    const timeout = setTimeout(async () => {
+      try {
+        const result = await productService.getAllProducts({
+          search: query,
+          page: 1,
+          limit: 6,
+        });
+
+        if (requestId !== searchRequestId.current) return;
+
+        setSuggestions(result.products);
+      } catch (err) {
+        if (requestId !== searchRequestId.current) return;
+
+        setSuggestions([]);
+        setSuggestionsError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load search suggestions",
+        );
+      } finally {
+        if (requestId === searchRequestId.current) {
+          setSuggestionsLoading(false);
+        }
+      }
+    }, 400);
+
+    return () => clearTimeout(timeout);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        !(event.target as HTMLElement)?.closest?.("[data-navbar-search]")
+      ) {
+        setSuggestionsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+
+    return () =>
+      document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  const renderSuggestions = (mobile = false) => {
+    if (!suggestionsOpen || !searchQuery.trim()) return null;
+
+    return (
+      <div
+        className={`absolute left-0 right-0 z-[70] overflow-y-auto rounded-xl border border-gray-100 bg-white py-2 shadow-xl ${
+          mobile ? "top-12 max-h-72" : "top-14 max-h-80"
+        }`}
+      >
+        {suggestionsLoading ? (
+          <div className="flex items-center gap-2 px-4 py-3 text-sm text-gray-500">
+            <Loader2 size={15} className="animate-spin" />
+            Searching products...
+          </div>
+        ) : suggestionsError ? (
+          <p className="px-4 py-3 text-sm text-red-600">
+            {suggestionsError}
+          </p>
+        ) : suggestions.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-gray-500">
+            No products found for &ldquo;{searchQuery.trim()}&rdquo;
+          </p>
+        ) : (
+          suggestions.map((product) => {
+            const discount = product.discount || 0;
+            const finalPrice = product.price * (1 - discount / 100);
+
+            return (
+              <Link
+                key={product._id}
+                href={`/products/${product._id}`}
+                onClick={() => {
+                  setSuggestionsOpen(false);
+                  closeMobileMenu();
+                }}
+                className="flex items-center gap-3 px-4 py-2.5 transition hover:bg-green-50"
+              >
+                <Image
+                  src={
+                    product.images?.[0] ||
+                    "/images/products/product-placeholder.png"
+                  }
+                  alt={product.name}
+                  width={36}
+                  height={36}
+                  unoptimized
+                  className="size-9 shrink-0 rounded-md object-cover"
+                />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-800">
+                  {product.name}
+                </span>
+                <span className="shrink-0 text-xs font-bold text-[#16852B]">
+                  ৳{finalPrice.toFixed(2)}
+                </span>
+              </Link>
+            );
+          })
+        )}
+      </div>
+    );
+  };
+
   const renderCategories = (mobile = false) => {
     if (categoriesLoading) {
       return (
@@ -309,32 +470,60 @@ useEffect(() => {
               )}
             </div>
 
-            <form
-              action="/shop"
-              method="GET"
-              className="flex h-12 flex-1 items-center overflow-hidden rounded-full border border-gray-200 bg-white transition focus-within:border-green-600 focus-within:ring-2 focus-within:ring-green-100"
-            >
-              <input
-                type="search"
-                name="search"
-                placeholder="Search for products..."
-                className="h-full min-w-0 flex-1 px-5 text-base text-gray-700 outline-none placeholder:text-gray-400"
-              />
-
-              <button
-                type="submit"
-                aria-label="Search"
-                className="flex h-full w-14 items-center justify-center bg-[#16852B] text-white transition hover:bg-green-800"
+            <div className="relative flex-1" data-navbar-search>
+              <form
+                onSubmit={handleSearchSubmit}
+                className="flex h-12 w-full items-center overflow-hidden rounded-full border border-gray-200 bg-white transition focus-within:border-green-600 focus-within:ring-2 focus-within:ring-green-100"
               >
-                <Search size={22} />
-              </button>
-            </form>
+                <input
+                  type="search"
+                  name="search"
+                  value={searchQuery}
+                  onChange={(event) => {
+                    setSearchQuery(event.target.value);
+                    setSuggestionsOpen(true);
+                  }}
+                  onFocus={() => {
+                    if (searchQuery.trim()) setSuggestionsOpen(true);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setSuggestionsOpen(false);
+                  }}
+                  placeholder="Search for products..."
+                  autoComplete="off"
+                  className="h-full min-w-0 flex-1 px-5 text-base text-gray-700 outline-none placeholder:text-gray-400"
+                />
+
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    aria-label="Clear search"
+                    className="px-2 text-gray-400 transition hover:text-gray-600"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+
+                <button
+                  type="submit"
+                  aria-label="Search"
+                  className="flex h-full w-14 items-center justify-center bg-[#16852B] text-white transition hover:bg-green-800"
+                >
+                  <Search size={22} />
+                </button>
+              </form>
+
+              {renderSuggestions()}
+            </div>
           </div>
 
           <div className="hidden items-center gap-8 md:flex">
             <Link
               href="/deals"
-              className="flex flex-col items-center gap-1.5 text-gray-700 transition hover:text-green-700"
+              className={`flex flex-col items-center gap-1.5 transition hover:text-green-700 ${
+                isActiveLink("/deals") ? "text-green-700" : "text-gray-700"
+              }`}
             >
               <Gift size={24} />
               <span className="text-sm font-medium">Deals</span>
@@ -507,57 +696,95 @@ useEffect(() => {
             </div>
 
             <nav className="flex items-center gap-7">
-              {navLinks.map((link, index) => (
-                <Link
-                  key={link.name}
-                  href={link.href}
-                  className={`text-sm font-medium transition hover:text-green-700 ${
-                    index === 0
-                      ? "border-b-2 border-green-700 pb-1 text-green-700"
-                      : "text-gray-700"
-                  }`}
-                >
-                  {link.name}
-                </Link>
-              ))}
+              {navLinks.map((link) => {
+                const active = isActiveLink(link.href);
+
+                return (
+                  <Link
+                    key={link.name}
+                    href={link.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`text-sm font-medium transition hover:text-green-700 ${
+                      active
+                        ? "border-b-2 border-green-700 pb-1 text-green-700"
+                        : "text-gray-700"
+                    }`}
+                  >
+                    {link.name}
+                  </Link>
+                );
+              })}
             </nav>
           </div>
         </div>
 
         {mobileMenuOpen && (
           <div className="border-t border-gray-100 py-4 md:hidden">
-            <form
-              action="/shop"
-              method="GET"
-              className="mb-4 flex h-11 overflow-hidden rounded-lg border border-gray-200"
-            >
-              <input
-                type="search"
-                name="search"
-                placeholder="Search groceries..."
-                className="min-w-0 flex-1 px-3 text-sm outline-none"
-              />
-
-              <button
-                type="submit"
-                aria-label="Search"
-                className="bg-green-700 px-4 text-white"
+            <div className="relative mb-4" data-navbar-search>
+              <form
+                onSubmit={handleSearchSubmit}
+                className="flex h-11 overflow-hidden rounded-lg border border-gray-200"
               >
-                <Search size={18} />
-              </button>
-            </form>
+                <input
+                  type="search"
+                  name="search"
+                  value={searchQuery}
+                  onChange={(event) => {
+                    setSearchQuery(event.target.value);
+                    setSuggestionsOpen(true);
+                  }}
+                  onFocus={() => {
+                    if (searchQuery.trim()) setSuggestionsOpen(true);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setSuggestionsOpen(false);
+                  }}
+                  placeholder="Search groceries..."
+                  autoComplete="off"
+                  className="min-w-0 flex-1 px-3 text-sm outline-none"
+                />
+
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={clearSearch}
+                    aria-label="Clear search"
+                    className="px-2 text-gray-400 transition hover:text-gray-600"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+
+                <button
+                  type="submit"
+                  aria-label="Search"
+                  className="bg-green-700 px-4 text-white"
+                >
+                  <Search size={18} />
+                </button>
+              </form>
+
+              {renderSuggestions(true)}
+            </div>
 
             <nav className="flex flex-col">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.name}
-                  href={link.href}
-                  onClick={closeMobileMenu}
-                  className="rounded-lg px-3 py-3 text-sm font-medium text-gray-700 transition hover:bg-green-50 hover:text-green-700"
-                >
-                  {link.name}
-                </Link>
-              ))}
+              {navLinks.map((link) => {
+                const active = isActiveLink(link.href);
+
+                return (
+                  <Link
+                    key={link.name}
+                    href={link.href}
+                    onClick={closeMobileMenu}
+                    aria-current={active ? "page" : undefined}
+                    className={`rounded-lg px-3 py-3 text-sm font-medium transition hover:bg-green-50 hover:text-green-700 ${
+                      active ? "text-green-700" : "text-gray-700"
+                    }`}
+                  >
+                    {link.name}
+                  </Link>
+                );
+              })}
             </nav>
 
             <div className="mt-2">

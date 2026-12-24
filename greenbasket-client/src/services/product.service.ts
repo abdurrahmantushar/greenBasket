@@ -43,6 +43,7 @@ export interface ProductFilters {
   sort?: "newest" | "oldest" | "priceLow" | "priceHigh" | "name";
   isFeatured?: boolean;
   discountOnly?: boolean;
+  inStock?: boolean;
 }
 
 export interface ProductPagination {
@@ -54,6 +55,7 @@ export interface ProductPagination {
 
 export interface ProductListResponse {
   products: Product[];
+  stores?: ProductStore[];
   pagination: ProductPagination;
 }
 

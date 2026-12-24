@@ -1,10 +1,16 @@
 ﻿
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
   SlidersHorizontal,
@@ -22,6 +28,7 @@ import {
   productService,
   type Product,
   type ProductPagination,
+  type ProductStore,
 } from "@/services/product.service";
 import {
   categoryService,
@@ -31,15 +38,49 @@ import { wishlistService } from "@/services/wishlist.service";
 import { useCart } from "@/components/cart/cart-context";
 
 const fallbackImage = "/images/products/product-placeholder.png";
+const defaultMaxPrice = 500;
+
+const filterKeys = [
+  "search",
+  "category",
+  "storeId",
+  "minPrice",
+  "maxPrice",
+  "inStock",
+  "isFeatured",
+  "sort",
+  "page",
+] as const;
+
+const parsePrice = (value: string | null) =>
+  value && /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : undefined;
+
+const parsePage = (value: string | null) =>
+  value && /^[1-9]\d*$/.test(value) ? Number(value) : 1;
+
+const isValidObjectId = (value: string | null | undefined): value is string =>
+  Boolean(value && /^[a-f\d]{24}$/i.test(value));
 
 function ShopContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { addItem } = useCart();
 
   const categoryParam = searchParams.get("category");
-  const searchParam = searchParams.get("search") ?? "";
+  const storeParam = searchParams.get("storeId");
+  const storeId = isValidObjectId(storeParam) ? storeParam : undefined;
+  const minPrice = parsePrice(searchParams.get("minPrice"));
+  const maxPrice = parsePrice(searchParams.get("maxPrice")) ?? defaultMaxPrice;
+  const inStock = searchParams.get("inStock") === "true";
+  const isFeatured = searchParams.get("isFeatured") === "true";
+  const sortParam = searchParams.get("sort");
+  const sortBy: "newest" | "low" | "high" =
+    sortParam === "low" || sortParam === "high" ? sortParam : "newest";
+  const page = parsePage(searchParams.get("page"));
+  const paramSearch = searchParams.get("search") ?? "";
 
   const [categories, setCategories] = useState<Category[]>([]);
+  const [stores, setStores] = useState<ProductStore[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [pagination, setPagination] = useState<ProductPagination>({
     total: 0,
@@ -49,10 +90,9 @@ function ShopContent() {
   });
 
   const [activeCategory, setActiveCategory] = useState("All Products");
-  const [search, setSearch] = useState(searchParam);
-  const [sortBy, setSortBy] = useState("featured");
-  const [maxPrice, setMaxPrice] = useState(500);
-  const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState(paramSearch);
+  const lastSyncedSearch = useRef(paramSearch);
+  const requestId = useRef(0);
   const [view, setView] = useState<"grid" | "list">("grid");
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [wishlistLoading, setWishlistLoading] = useState<string | null>(null);
@@ -60,6 +100,28 @@ function ShopContent() {
   const [loading, setLoading] = useState(true);
   const [addingProduct, setAddingProduct] = useState<string | null>(null);
   const [error, setError] = useState("");
+
+  const updateFilters = useCallback(
+    (updates: Record<string, string | null>) => {
+      const params = new URLSearchParams();
+
+      for (const key of filterKeys) {
+        const value =
+          key in updates ? updates[key] : searchParams.get(key);
+
+        if (value) {
+          params.set(key, value);
+        }
+      }
+
+      const query = params.toString();
+
+      router.replace(query ? `/shop?${query}` : "/shop", {
+        scroll: false,
+      });
+    },
+    [router, searchParams],
+  );
 
   useEffect(() => {
     const loadCategories = async () => {
@@ -95,69 +157,107 @@ function ShopContent() {
 
     const matchingCategory = categories.find(
       (category) =>
+        category._id === categoryParam ||
         category.name === categoryParam ||
         category.slug === categoryParam,
     );
 
-    if (matchingCategory) {
-      setActiveCategory(matchingCategory._id);
-    }
+    setActiveCategory(matchingCategory ? matchingCategory._id : "All Products");
   }, [categoryParam, categories]);
 
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const result = await productService.getAllProducts({
-        search: search.trim() || undefined,
-        categoryId:
-          activeCategory !== "All Products"
-            ? activeCategory
-            : undefined,
-        maxPrice,
-        page,
-        limit: 12,
-        sort:
-          sortBy === "low"
-            ? "priceLow"
-            : sortBy === "high"
-              ? "priceHigh"
-              : "newest",
-      });
-
-      setProducts(result.products);
-      setPagination(result.pagination);
-    } catch (err) {
-      setProducts([]);
-      setPagination({
-        total: 0,
-        page: 1,
-        limit: 12,
-        totalPages: 0,
-      });
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to load products",
-      );
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (paramSearch !== lastSyncedSearch.current) {
+      lastSyncedSearch.current = paramSearch;
+      setSearchInput(paramSearch);
     }
-  }, [activeCategory, search, maxPrice, page, sortBy]);
+  }, [paramSearch]);
 
   useEffect(() => {
+    if (searchInput.trim() === paramSearch) return;
+
     const timeout = setTimeout(() => {
-      fetchProducts();
+      const value = searchInput.trim();
+      lastSyncedSearch.current = value;
+      updateFilters({ search: value || null, page: null });
     }, 300);
 
     return () => clearTimeout(timeout);
-  }, [fetchProducts]);
+  }, [searchInput, paramSearch, updateFilters]);
+
+  useEffect(() => {
+    const currentRequestId = ++requestId.current;
+
+    const timeout = setTimeout(async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const result = await productService.getAllProducts({
+          search: paramSearch.trim() || undefined,
+          categoryId:
+            activeCategory !== "All Products"
+              ? activeCategory
+              : undefined,
+          storeId,
+          minPrice,
+          maxPrice,
+          inStock: inStock || undefined,
+          isFeatured: isFeatured || undefined,
+          page,
+          limit: 12,
+          sort:
+            sortBy === "low"
+              ? "priceLow"
+              : sortBy === "high"
+                ? "priceHigh"
+                : "newest",
+        });
+
+        if (currentRequestId !== requestId.current) return;
+
+        setProducts(result.products);
+        setPagination(result.pagination);
+        setStores(result.stores ?? []);
+      } catch (err) {
+        if (currentRequestId !== requestId.current) return;
+
+        setProducts([]);
+        setPagination({
+          total: 0,
+          page: 1,
+          limit: 12,
+          totalPages: 0,
+        });
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load products",
+        );
+      } finally {
+        if (currentRequestId === requestId.current) {
+          setLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => clearTimeout(timeout);
+  }, [
+    paramSearch,
+    activeCategory,
+    storeId,
+    minPrice,
+    maxPrice,
+    inStock,
+    isFeatured,
+    page,
+    sortBy,
+  ]);
 
   const selectCategory = (categoryId: string) => {
-    setActiveCategory(categoryId);
-    setPage(1);
+    updateFilters({
+      category: categoryId === "All Products" ? null : categoryId,
+      page: null,
+    });
   };
 
   const toggleWishlist = async (productId: string) => {
@@ -229,10 +329,9 @@ function ShopContent() {
   };
 
   const clearFilters = () => {
-    setActiveCategory("All Products");
-    setMaxPrice(500);
-    setSearch("");
-    setPage(1);
+    lastSyncedSearch.current = "";
+    setSearchInput("");
+    router.replace("/shop", { scroll: false });
   };
 
   return (
@@ -298,10 +397,9 @@ function ShopContent() {
               <Search size={19} className="shrink-0 text-gray-400" />
               <input
                 type="search"
-                value={search}
+                value={searchInput}
                 onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
+                  setSearchInput(event.target.value);
                 }}
                 placeholder="Search products..."
                 className="w-full bg-transparent text-sm outline-none placeholder:text-gray-400"
@@ -382,34 +480,235 @@ function ShopContent() {
             <div className="border-t border-gray-100 pt-6">
               <div className="mb-4 flex items-center justify-between">
                 <h4 className="text-sm font-bold text-gray-800">
-                  Maximum Price
+                  Price Range
                 </h4>
                 <span className="text-sm font-bold text-[#16852B]">
-                  ৳{maxPrice}
+                  ৳{minPrice ?? 0} – ৳{maxPrice}
                 </span>
               </div>
 
-              <input
-                type="range"
-                min="50"
-                max="500"
-                step="10"
-                value={maxPrice}
-                onChange={(event) => {
-                  setMaxPrice(Number(event.target.value));
-                  setPage(1);
-                }}
-                className="w-full accent-[#16852B]"
-              />
+              <div className="space-y-3">
+                <label className="flex items-center justify-between gap-3 text-xs text-gray-600">
+                  Minimum Price
+                  <input
+                    type="number"
+                    min="0"
+                    max={maxPrice}
+                    step="10"
+                    value={minPrice ?? ""}
+                    onChange={(event) => {
+                      const raw = event.target.value;
+                      const parsed = raw === "" ? undefined : Number(raw);
+                      const value =
+                        parsed !== undefined &&
+                        Number.isFinite(parsed) &&
+                        parsed >= 0
+                          ? Math.min(parsed, maxPrice)
+                          : undefined;
+
+                      updateFilters({
+                        minPrice:
+                          value === undefined ? null : String(value),
+                        page: null,
+                      });
+                    }}
+                    placeholder="0"
+                    className="h-9 w-24 rounded-lg border border-gray-200 bg-[#FAFCF9] px-2 text-right text-sm text-gray-700 outline-none focus:border-[#16852B]"
+                  />
+                </label>
+
+                <div>
+                  <p className="mb-2 text-xs text-gray-600">
+                    Maximum Price
+                  </p>
+                  <input
+                    type="range"
+                    min="50"
+                    max="500"
+                    step="10"
+                    value={maxPrice}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+
+                      updateFilters({
+                        maxPrice: String(value),
+                        ...(minPrice !== undefined && minPrice > value
+                          ? { minPrice: null }
+                          : {}),
+                        page: null,
+                      });
+                    }}
+                    className="w-full accent-[#16852B]"
+                  />
+                </div>
+              </div>
 
               <div className="mt-2 flex justify-between text-xs text-gray-400">
                 <span>৳50</span>
                 <span>৳500</span>
               </div>
             </div>
+
+            <div className="border-t border-gray-100 pt-6">
+              <h4 className="mb-4 text-sm font-bold text-gray-800">
+                Store
+              </h4>
+
+              <select
+                value={storeId ?? ""}
+                onChange={(event) =>
+                  updateFilters({
+                    storeId: event.target.value || null,
+                    page: null,
+                  })
+                }
+                className="h-10 w-full rounded-lg border border-gray-200 bg-[#FAFCF9] px-3 text-sm text-gray-700 outline-none focus:border-[#16852B]"
+              >
+                <option value="">All Stores</option>
+                {stores.map((store) => (
+                  <option key={store._id} value={store._id}>
+                    {store.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-3 border-t border-gray-100 pt-6">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={inStock}
+                  onChange={(event) =>
+                    updateFilters({
+                      inStock: event.target.checked ? "true" : null,
+                      page: null,
+                    })
+                  }
+                  className="accent-[#16852B]"
+                />
+                In stock only
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={isFeatured}
+                  onChange={(event) =>
+                    updateFilters({
+                      isFeatured: event.target.checked ? "true" : null,
+                      page: null,
+                    })
+                  }
+                  className="accent-[#16852B]"
+                />
+                Featured products
+              </label>
+            </div>
           </aside>
 
           <div className="min-w-0">
+            {(paramSearch.trim() ||
+              activeCategory !== "All Products" ||
+              storeId ||
+              minPrice !== undefined ||
+              maxPrice !== defaultMaxPrice ||
+              inStock ||
+              isFeatured) && (
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                {paramSearch.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      lastSyncedSearch.current = "";
+                      setSearchInput("");
+                      updateFilters({ search: null, page: null });
+                    }}
+                    className="rounded-lg bg-[#EAF6E8] px-3 py-1.5 text-xs font-semibold text-[#16852B] transition hover:bg-green-100"
+                  >
+                    Search: {paramSearch.trim()} &times;
+                  </button>
+                )}
+
+                {activeCategory !== "All Products" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateFilters({ category: null, page: null })
+                    }
+                    className="rounded-lg bg-[#EAF6E8] px-3 py-1.5 text-xs font-semibold text-[#16852B] transition hover:bg-green-100"
+                  >
+                    {categories.find(
+                      (category) => category._id === activeCategory,
+                    )?.name || "Category"}{" "}
+                    &times;
+                  </button>
+                )}
+
+                {storeId && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateFilters({ storeId: null, page: null })
+                    }
+                    className="rounded-lg bg-[#EAF6E8] px-3 py-1.5 text-xs font-semibold text-[#16852B] transition hover:bg-green-100"
+                  >
+                    {stores.find((store) => store._id === storeId)?.name ||
+                      "Store"}{" "}
+                    &times;
+                  </button>
+                )}
+
+                {(minPrice !== undefined ||
+                  maxPrice !== defaultMaxPrice) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateFilters({
+                        minPrice: null,
+                        maxPrice: null,
+                        page: null,
+                      })
+                    }
+                    className="rounded-lg bg-[#EAF6E8] px-3 py-1.5 text-xs font-semibold text-[#16852B] transition hover:bg-green-100"
+                  >
+                    ৳{minPrice ?? 0} – ৳{maxPrice} &times;
+                  </button>
+                )}
+
+                {inStock && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateFilters({ inStock: null, page: null })
+                    }
+                    className="rounded-lg bg-[#EAF6E8] px-3 py-1.5 text-xs font-semibold text-[#16852B] transition hover:bg-green-100"
+                  >
+                    In stock only &times;
+                  </button>
+                )}
+
+                {isFeatured && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateFilters({ isFeatured: null, page: null })
+                    }
+                    className="rounded-lg bg-[#EAF6E8] px-3 py-1.5 text-xs font-semibold text-[#16852B] transition hover:bg-green-100"
+                  >
+                    Featured &times;
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="text-xs font-bold text-[#16852B] hover:underline"
+                >
+                  Clear All
+                </button>
+              </div>
+            )}
+
             <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-gray-100 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-gray-500">
                 Showing{" "}
@@ -427,13 +726,18 @@ function ShopContent() {
                 <div className="relative">
                   <select
                     value={sortBy}
-                    onChange={(event) => {
-                      setSortBy(event.target.value);
-                      setPage(1);
-                    }}
+                    onChange={(event) =>
+                      updateFilters({
+                        sort:
+                          event.target.value === "newest"
+                            ? null
+                            : event.target.value,
+                        page: null,
+                      })
+                    }
                     className="h-10 appearance-none rounded-lg border border-gray-200 bg-[#FAFCF9] py-2 pl-3 pr-9 text-xs font-semibold text-gray-700 outline-none focus:border-[#16852B]"
                   >
-                    <option value="featured">Sort: Featured</option>
+                    <option value="newest">Sort: Newest</option>
                     <option value="low">Price: Low to High</option>
                     <option value="high">Price: High to Low</option>
                   </select>
@@ -503,7 +807,7 @@ function ShopContent() {
                 <p className="mt-2 text-sm text-gray-500">{error}</p>
                 <button
                   type="button"
-                  onClick={fetchProducts}
+                  onClick={clearFilters}
                   className="mt-5 rounded-lg bg-[#16852B] px-5 py-2.5 text-sm font-bold text-white"
                 >
                   Try Again
@@ -672,7 +976,9 @@ function ShopContent() {
                 <button
                   type="button"
                   disabled={page === 1}
-                  onClick={() => setPage((previous) => previous - 1)}
+                  onClick={() =>
+                    updateFilters({ page: String(page - 1) })
+                  }
                   className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-600 transition hover:border-[#16852B] hover:text-[#16852B] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Previous
@@ -685,7 +991,9 @@ function ShopContent() {
                   <button
                     key={number}
                     type="button"
-                    onClick={() => setPage(number)}
+                    onClick={() =>
+                      updateFilters({ page: String(number) })
+                    }
                     className={`size-10 rounded-lg text-sm font-bold transition ${
                       page === number
                         ? "bg-[#16852B] text-white"
@@ -699,7 +1007,9 @@ function ShopContent() {
                 <button
                   type="button"
                   disabled={page === pagination.totalPages}
-                  onClick={() => setPage((previous) => previous + 1)}
+                  onClick={() =>
+                    updateFilters({ page: String(page + 1) })
+                  }
                   className="rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-600 transition hover:border-[#16852B] hover:text-[#16852B] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Next
@@ -713,16 +1023,10 @@ function ShopContent() {
   );
 }
 
-function ShopPageInner() {
-  const searchParams = useSearchParams();
-
-  return <ShopContent key={searchParams.toString()} />;
-}
-
 export default function ShopPage() {
   return (
     <Suspense fallback={<main className="min-h-screen bg-[#F7FAF5]" />}>
-      <ShopPageInner />
+      <ShopContent />
     </Suspense>
   );
 }
