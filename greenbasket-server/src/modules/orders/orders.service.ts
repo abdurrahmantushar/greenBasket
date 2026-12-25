@@ -222,7 +222,10 @@ export const orderService = {
           }
         }
 
-        createdOrders = await Order.create(orderPayloads, { session });
+        createdOrders = await Order.create(orderPayloads, {
+          session,
+          ordered: true,
+        });
 
         if (data.paymentMethod === "cod") {
           cart.items = [];
