@@ -50,6 +50,8 @@ function ProductCard({ product }: { product: ChatbotProduct }) {
         />
       ) : (
         <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-green-100 text-[#16852B]">
+
+
           <Leaf size={18} />
         </div>
       )}
@@ -378,31 +380,34 @@ export default function ChatButton() {
                     key={message.id}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className={`flex min-w-0 gap-2.5 ${
-                      message.role === "user"
-                        ? "justify-end"
-                        : "justify-start"
-                    }`}
+                    className={`flex min-w-0 gap-2.5 ${message.role === "user"
+                      ? "justify-end"
+                      : "justify-start"
+                      }`}
                   >
                     {message.role === "assistant" && (
-                      <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#16852B] text-white">
-                        <Leaf size={17} />
+                      <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl">
+                        <Image
+                          src="/images/logo/GreenBasketLogo.png"
+                          alt="GreenBasket"
+                          width={32}
+                          height={32}
+                          className="size-10 object-contain"
+                        />
                       </div>
                     )}
 
                     <div
-                      className={`min-w-0 w-full max-w-[88%] ${
-                        message.role === "user" ? "order-first" : ""
-                      }`}
+                      className={`min-w-0 w-full max-w-[88%] ${message.role === "user" ? "order-first" : ""
+                        }`}
                     >
                       <div
-                        className={`min-w-0 overflow-hidden rounded-2xl px-4 py-3 ${
-                          message.role === "user"
-                            ? "rounded-br-sm bg-[#16852B] text-[13px] leading-6 text-white"
-                            : message.error
-                              ? "rounded-bl-sm border border-red-100 bg-red-50 text-[13px] leading-6 text-red-700 shadow-sm"
-                              : "rounded-bl-sm border border-gray-100 bg-white text-gray-700 shadow-sm"
-                        }`}
+                        className={`min-w-0 overflow-hidden rounded-2xl px-4 py-3 ${message.role === "user"
+                          ? "rounded-br-sm bg-[#16852B] text-[13px] leading-6 text-white"
+                          : message.error
+                            ? "rounded-bl-sm border border-red-100 bg-red-50 text-[13px] leading-6 text-red-700 shadow-sm"
+                            : "rounded-bl-sm border border-gray-100 bg-white text-gray-700 shadow-sm"
+                          }`}
                       >
                         {message.role === "assistant" && !message.error ? (
                           <AssistantMessage content={message.content} />
@@ -422,11 +427,10 @@ export default function ChatButton() {
                       )}
 
                       <div
-                        className={`mt-1 flex items-center gap-1 text-[10px] text-gray-400 ${
-                          message.role === "user"
-                            ? "justify-end"
-                            : "justify-start"
-                        }`}
+                        className={`mt-1 flex items-center gap-1 text-[10px] text-gray-400 ${message.role === "user"
+                          ? "justify-end"
+                          : "justify-start"
+                          }`}
                       >
                         <Clock size={10} />
                         {message.time}
@@ -438,7 +442,13 @@ export default function ChatButton() {
                 {isTyping && (
                   <div className="flex items-center gap-2.5">
                     <div className="flex size-8 items-center justify-center rounded-xl bg-[#16852B] text-white">
-                      <Leaf size={17} />
+                      <Image
+                        src="/images/logo/GreenBasketLogo.png"
+                        alt="GreenBasket Logo"
+                        width={32}
+                        height={32}
+                        className="size-7 object-contain"
+                      />
                     </div>
                     <div className="flex items-center gap-1 rounded-2xl rounded-bl-sm border border-gray-100 bg-white px-4 py-4 shadow-sm">
                       {[0, 1, 2].map((item) => (

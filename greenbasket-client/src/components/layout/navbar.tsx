@@ -147,54 +147,54 @@ export default function Navbar() {
     };
   }, []);
 
-useEffect(() => {
-  let active = true;
+  useEffect(() => {
+    let active = true;
 
-  const fetchWishlistCount = async () => {
-    if (isPending) return;
+    const fetchWishlistCount = async () => {
+      if (isPending) return;
 
-    if (!user || role !== "customer") {
-      setWishlistCount(0);
-      return;
-    }
-
-    try {
-      const result = await wishlistService.getWishlist();
-
-      if (active) {
-        setWishlistCount(result.total);
-      }
-    } catch {
-      if (active) {
+      if (!user || role !== "customer") {
         setWishlistCount(0);
+        return;
       }
-    }
-  };
 
-  const handleWishlistUpdate = (event: Event) => {
-    const customEvent = event as CustomEvent<{ total: number }>;
+      try {
+        const result = await wishlistService.getWishlist();
 
-    if (typeof customEvent.detail?.total === "number") {
-      setWishlistCount(customEvent.detail.total);
-    }
-  };
+        if (active) {
+          setWishlistCount(result.total);
+        }
+      } catch {
+        if (active) {
+          setWishlistCount(0);
+        }
+      }
+    };
 
-  fetchWishlistCount();
+    const handleWishlistUpdate = (event: Event) => {
+      const customEvent = event as CustomEvent<{ total: number }>;
 
-  window.addEventListener(
-    WISHLIST_UPDATED_EVENT,
-    handleWishlistUpdate,
-  );
+      if (typeof customEvent.detail?.total === "number") {
+        setWishlistCount(customEvent.detail.total);
+      }
+    };
 
-  return () => {
-    active = false;
+    fetchWishlistCount();
 
-    window.removeEventListener(
+    window.addEventListener(
       WISHLIST_UPDATED_EVENT,
       handleWishlistUpdate,
     );
-  };
-}, [user?.email, isPending, role]);
+
+    return () => {
+      active = false;
+
+      window.removeEventListener(
+        WISHLIST_UPDATED_EVENT,
+        handleWishlistUpdate,
+      );
+    };
+  }, [user?.email, isPending, role]);
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -315,9 +315,8 @@ useEffect(() => {
 
     return (
       <div
-        className={`absolute left-0 right-0 z-[70] overflow-y-auto rounded-xl border border-gray-100 bg-white py-2 shadow-xl ${
-          mobile ? "top-12 max-h-72" : "top-14 max-h-80"
-        }`}
+        className={`absolute left-0 right-0 z-[70] overflow-y-auto rounded-xl border border-gray-100 bg-white py-2 shadow-xl ${mobile ? "top-12 max-h-72" : "top-14 max-h-80"
+          }`}
       >
         {suggestionsLoading ? (
           <div className="flex items-center gap-2 px-4 py-3 text-sm text-gray-500">
@@ -400,9 +399,8 @@ useEffect(() => {
             closeMobileMenu();
           }
         }}
-        className={`block text-sm text-gray-600 transition hover:bg-green-50 hover:text-green-700 ${
-          mobile ? "rounded-lg px-3 py-2.5" : "px-4 py-3"
-        }`}
+        className={`block text-sm text-gray-600 transition hover:bg-green-50 hover:text-green-700 ${mobile ? "rounded-lg px-3 py-2.5" : "px-4 py-3"
+          }`}
       >
         {category.name}
       </Link>
@@ -424,7 +422,7 @@ useEffect(() => {
 
       <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
         <div className="flex min-h-[96px] items-center justify-between gap-4">
-          <Link href="/" className="flex shrink-0 items-center gap-3">
+          <Link href="/" className="flex shrink-0 items-center gap-0">
             <div className="flex h-20 w-20 items-center justify-center">
               <Image
                 src="/images/logo/GreenBasketLogo.png"
@@ -435,7 +433,7 @@ useEffect(() => {
               />
             </div>
 
-            <div>
+            <div className="-ml-3">
               <Image
                 src="/images/logo/GreenBasket.png"
                 alt="GreenBasket"
@@ -457,9 +455,8 @@ useEffect(() => {
                 All Categories
                 <ChevronDown
                   size={18}
-                  className={`transition ${
-                    categoryOpen ? "rotate-180" : ""
-                  }`}
+                  className={`transition ${categoryOpen ? "rotate-180" : ""
+                    }`}
                 />
               </button>
 
@@ -521,9 +518,8 @@ useEffect(() => {
           <div className="hidden items-center gap-8 md:flex">
             <Link
               href="/deals"
-              className={`flex flex-col items-center gap-1.5 transition hover:text-green-700 ${
-                isActiveLink("/deals") ? "text-green-700" : "text-gray-700"
-              }`}
+              className={`flex flex-col items-center gap-1.5 transition hover:text-green-700 ${isActiveLink("/deals") ? "text-green-700" : "text-gray-700"
+                }`}
             >
               <Gift size={24} />
               <span className="text-sm font-medium">Deals</span>
@@ -595,9 +591,8 @@ useEffect(() => {
 
                   <ChevronDown
                     size={16}
-                    className={`text-gray-500 transition ${
-                      profileOpen ? "rotate-180" : ""
-                    }`}
+                    className={`text-gray-500 transition ${profileOpen ? "rotate-180" : ""
+                      }`}
                   />
                 </button>
 
@@ -704,11 +699,10 @@ useEffect(() => {
                     key={link.name}
                     href={link.href}
                     aria-current={active ? "page" : undefined}
-                    className={`text-sm font-medium transition hover:text-green-700 ${
-                      active
+                    className={`text-sm font-medium transition hover:text-green-700 ${active
                         ? "border-b-2 border-green-700 pb-1 text-green-700"
                         : "text-gray-700"
-                    }`}
+                      }`}
                   >
                     {link.name}
                   </Link>
@@ -777,9 +771,8 @@ useEffect(() => {
                     href={link.href}
                     onClick={closeMobileMenu}
                     aria-current={active ? "page" : undefined}
-                    className={`rounded-lg px-3 py-3 text-sm font-medium transition hover:bg-green-50 hover:text-green-700 ${
-                      active ? "text-green-700" : "text-gray-700"
-                    }`}
+                    className={`rounded-lg px-3 py-3 text-sm font-medium transition hover:bg-green-50 hover:text-green-700 ${active ? "text-green-700" : "text-gray-700"
+                      }`}
                   >
                     {link.name}
                   </Link>
@@ -803,9 +796,8 @@ useEffect(() => {
 
                 <ChevronDown
                   size={17}
-                  className={`transition ${
-                    mobileCategoriesOpen ? "rotate-180" : ""
-                  }`}
+                  className={`transition ${mobileCategoriesOpen ? "rotate-180" : ""
+                    }`}
                 />
               </button>
 
