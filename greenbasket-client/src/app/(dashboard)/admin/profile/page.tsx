@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, ChangeEvent } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   User,
@@ -12,7 +13,6 @@ import {
   Save,
   Loader2,
   RefreshCw,
-  ImagePlus,
   CalendarDays,
   CheckCircle2,
   Upload,
@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/axios";
+import { useSession } from "@/lib/auth-client";
 
 interface AdminProfile {
   _id: string;
@@ -31,12 +32,11 @@ interface AdminProfile {
   createdAt?: string;
   updatedAt?: string;
 }
-import { useRouter } from "next/navigation";
-import { useSession } from "@/lib/auth-client";
 
 export default function AdminProfilePage() {
   const router = useRouter();
   const { data: session, isPending } = useSession();
+
   const [profile, setProfile] = useState<AdminProfile | null>(null);
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
@@ -44,9 +44,6 @@ export default function AdminProfilePage() {
   const [preview, setPreview] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-
-  
-
 
   const fetchProfile = useCallback(async () => {
     try {
@@ -68,8 +65,16 @@ export default function AdminProfilePage() {
   }, []);
 
   useEffect(() => {
+    if (isPending) return;
+
+    if (!session || session.user.role !== "admin") {
+      router.replace("/");
+      setLoading(false);
+      return;
+    }
+
     fetchProfile();
-  }, [fetchProfile]);
+  }, [session, isPending, router, fetchProfile]);
 
   useEffect(() => {
     if (!selectedFile) return;
@@ -107,13 +112,10 @@ export default function AdminProfilePage() {
     setPreview(value);
   };
 
-  const handleRemoveImage = () => {
-    setSelectedFile(null);
-    setImage("");
-    setPreview("");
-  };
 
-  const handleUpdateProfile = async (event: FormEvent<HTMLFormElement>) => {
+  const handleUpdateProfile = async (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault();
 
     if (name.trim().length < 2) {
@@ -203,14 +205,10 @@ export default function AdminProfilePage() {
     }
   };
 
-  const handleReset = () => {
-    if (!profile) return;
 
-    setName(profile.name);
-    setImage(profile.image || "");
-    setPreview(profile.image || "");
-    setSelectedFile(null);
-  };
+  if (isPending || !session || session.user.role !== "admin") {
+    return null;
+  }
 
   if (loading) {
     return (
@@ -255,18 +253,6 @@ export default function AdminProfilePage() {
     .charAt(0)
     .toUpperCase();
 
-      useEffect(() => {
-    if (isPending) return;
-  
-    if (!session || session.user.role !== "admin") {
-      router.push("/");
-    }
-  }, [session, isPending, router]);
-  
-  if (isPending || !session || session.user.role !== "admin") {
-    return null;
-  }
-
   return (
     <div className="mx-auto w-full max-w-6xl space-y-7 pb-10">
       <motion.div
@@ -295,77 +281,77 @@ export default function AdminProfilePage() {
           transition={{ duration: 0.4 }}
           className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"
         >
+          <div className="relative h-28 overflow-hidden bg-gradient-to-br from-[#0F6424] via-[#16852B] to-[#48B65A]">
+            <div className="absolute -right-8 -top-12 size-40 rounded-full border-[25px] border-white/10" />
+            <div className="absolute -bottom-16 -left-8 size-36 rounded-full border-[20px] border-white/10" />
+          </div>
 
-<div className="relative h-28 overflow-hidden bg-gradient-to-br from-[#0F6424] via-[#16852B] to-[#48B65A]">
-  <div className="absolute -right-8 -top-12 size-40 rounded-full border-[25px] border-white/10" />
-  <div className="absolute -bottom-16 -left-8 size-36 rounded-full border-[20px] border-white/10" />
-</div>
+          <div className="relative flex flex-col items-center px-6 pb-7">
+            <div className="-mt-16 flex size-32 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-green-100 text-3xl font-bold text-[#16852B] shadow-lg">
+              {preview ? (
+                <img
+                  src={preview}
+                  alt={name || "Profile"}
+                  className="h-full w-full object-cover"
+                  onError={() => {
+                    if (!selectedFile) setPreview("");
+                  }}
+                />
+              ) : (
+                initials
+              )}
+            </div>
 
-<div className="relative flex flex-col items-center px-6 pb-7">
-  <div className="-mt-16 flex size-32 shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-green-100 text-3xl font-bold text-[#16852B] shadow-lg">
-    {preview ? (
-      <img
-        src={preview}
-        alt={name || "Profile"}
-        className="h-full w-full object-cover"
-        onError={() => {
-          if (!selectedFile) setPreview("");
-        }}
-      />
-    ) : (
-      initials
-    )}
-  </div>
+            <h2 className="mt-4 text-xl font-bold text-gray-900">
+              {profile.name}
+            </h2>
 
-  <h2 className="mt-4 text-xl font-bold text-gray-900">
-    {profile.name}
-  </h2>
+            <p className="mt-1 break-all text-center text-sm text-gray-500">
+              {profile.email}
+            </p>
 
-  <p className="mt-1 break-all text-center text-sm text-gray-500">
-    {profile.email}
-  </p>
+            <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-green-50 px-4 py-2 text-xs font-bold capitalize text-[#16852B]">
+              <ShieldCheck size={15} />
+              {profile.role}
+            </span>
 
-  <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-green-50 px-4 py-2 text-xs font-bold capitalize text-[#16852B]">
-    <ShieldCheck size={15} />
-    {profile.role}
-  </span>
+            <div className="mt-7 w-full space-y-4 border-t border-gray-100 pt-6">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-gray-500">Account Type</span>
+                <span className="text-sm font-semibold capitalize text-gray-800">
+                  {profile.role}
+                </span>
+              </div>
 
-  <div className="mt-7 w-full space-y-4 border-t border-gray-100 pt-6">
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-sm text-gray-500">Account Type</span>
-      <span className="text-sm font-semibold capitalize text-gray-800">
-        {profile.role}
-      </span>
-    </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm text-gray-500">Account Status</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
+                  <CheckCircle2 size={13} />
+                  Active
+                </span>
+              </div>
 
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-sm text-gray-500">Account Status</span>
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
-        <CheckCircle2 size={13} />
-        Active
-      </span>
-    </div>
+              {profile.createdAt && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-2 text-sm text-gray-500">
+                    <CalendarDays size={15} />
+                    Joined
+                  </span>
 
-    {profile.createdAt && (
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-2 text-sm text-gray-500">
-          <CalendarDays size={15} />
-          Joined
-        </span>
-
-        <span className="text-right text-sm font-semibold text-gray-800">
-          {new Date(profile.createdAt).toLocaleDateString("en-US", {
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          })}
-        </span>
-      </div>
-    )}
-  </div>
-</div>
-
-
+                  <span className="text-right text-sm font-semibold text-gray-800">
+                    {new Date(profile.createdAt).toLocaleDateString(
+                      "en-US",
+                      {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      },
+                    )}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
         </motion.div>
 
         <motion.div
@@ -427,7 +413,6 @@ export default function AdminProfilePage() {
                           disabled={saving}
                         />
                       </label>
-
 
                     </div>
 
@@ -525,6 +510,7 @@ export default function AdminProfilePage() {
             </div>
 
             <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end">
+
 
               <button
                 type="submit"
