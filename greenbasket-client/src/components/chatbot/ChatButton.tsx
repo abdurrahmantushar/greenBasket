@@ -274,37 +274,34 @@ export default function ChatButton() {
 
   return (
     <>
-      <div className="fixed bottom-5 right-5 z-[90] sm:bottom-7 sm:right-7">
-        <AnimatePresence>
-          {!isOpen && (
+      {!isOpen && (
+        <div className="fixed bottom-5 right-5 z-[90] sm:bottom-7 sm:right-7">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.7, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            className="relative"
+          >
             <motion.div
-              initial={{ opacity: 0, scale: 0.7, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.7, y: 20 }}
-              className="relative"
+              animate={{ scale: [1, 1.08, 1] }}
+              transition={{ duration: 2.5, repeat: Infinity }}
+              className="absolute -inset-1 rounded-full bg-green-500/20"
+            />
+
+            <button
+              onClick={() => setIsOpen(true)}
+              aria-label="Open GreenBasket AI assistant"
+              className="relative flex size-16 items-center justify-center rounded-full bg-gradient-to-br from-[#16852B] to-[#0D6428] text-white shadow-xl shadow-green-900/25 transition hover:scale-105 hover:shadow-2xl"
             >
-              <motion.div
-                animate={{ scale: [1, 1.08, 1] }}
-                transition={{ duration: 2.5, repeat: Infinity }}
-                className="absolute -inset-1 rounded-full bg-green-500/20"
-              />
+              <MessageCircle size={27} strokeWidth={2} />
+              <span className="absolute -right-0.5 -top-0.5 size-4 rounded-full border-[3px] border-white bg-green-400" />
+            </button>
 
-              <button
-                onClick={() => setIsOpen(true)}
-                aria-label="Open GreenBasket AI assistant"
-                className="relative flex size-16 items-center justify-center rounded-full bg-gradient-to-br from-[#16852B] to-[#0D6428] text-white shadow-xl shadow-green-900/25 transition hover:scale-105 hover:shadow-2xl"
-              >
-                <MessageCircle size={27} strokeWidth={2} />
-                <span className="absolute -right-0.5 -top-0.5 size-4 rounded-full border-[3px] border-white bg-green-400" />
-              </button>
-
-              <div className="absolute bottom-2 right-[76px] hidden whitespace-nowrap rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-gray-700 shadow-lg sm:block">
-                Need grocery help? 💚
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+            <div className="absolute bottom-2 right-[76px] hidden whitespace-nowrap rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-gray-700 shadow-lg sm:block">
+              Need grocery help? 💚
+            </div>
+          </motion.div>
+        </div>
+      )}
 
       <AnimatePresence>
         {isOpen && (
