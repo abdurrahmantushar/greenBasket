@@ -41,6 +41,8 @@ type CartContextValue = {
   total: number;
   totalSavings: number;
   itemCount: number;
+  cartDrawerOpen: boolean;
+  setCartDrawerOpen: (open: boolean) => void;
 };
 
 type BackendProduct = {
@@ -106,7 +108,7 @@ const normalizeCart = (cart: BackendCart): CartItem[] => {
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const { data: session, isPending } = useSession();
-
+  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [items, setItems] = useState<CartItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [deliveryLoading, setDeliveryLoading] = useState(true);
@@ -269,6 +271,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
         total,
         totalSavings,
         itemCount,
+        cartDrawerOpen,
+        setCartDrawerOpen,
       }}
     >
       {children}

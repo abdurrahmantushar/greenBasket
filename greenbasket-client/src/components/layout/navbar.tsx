@@ -85,7 +85,6 @@ export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [mobileCategoriesOpen, setMobileCategoriesOpen] = useState(false);
-  const [cartOpen, setCartOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -93,7 +92,11 @@ export default function Navbar() {
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [wishlistCount, setWishlistCount] = useState(0);
 
-  const { itemCount } = useCart();
+  const {
+  itemCount,
+  cartDrawerOpen: cartOpen,
+  setCartDrawerOpen: setCartOpen,
+} = useCart();
   const { data: session, isPending } = useSession();
 
   const user = session?.user;

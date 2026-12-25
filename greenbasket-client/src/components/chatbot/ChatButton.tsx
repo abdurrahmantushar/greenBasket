@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
+import { useCart } from "@/components/cart/cart-context";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -184,6 +185,8 @@ const initialMessage: Message = {
 };
 
 export default function ChatButton() {
+    const { cartDrawerOpen } = useCart();
+
   const [isOpen, setIsOpen] = useState(false);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([initialMessage]);
@@ -274,7 +277,7 @@ export default function ChatButton() {
 
   return (
     <>
-      {!isOpen && (
+      {!isOpen && !cartDrawerOpen && (
         <div className="fixed bottom-5 right-5 z-[90] sm:bottom-7 sm:right-7">
           <motion.div
             initial={{ opacity: 0, scale: 0.7, y: 20 }}

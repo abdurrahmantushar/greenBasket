@@ -13,8 +13,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
       <body className="min-h-screen bg-white text-[#202820] antialiased">
-        <ChatButton />
-        <CartProvider>{children}</CartProvider>
+        <CartProvider>
+          <ChatButton />
+          {children}
+        </CartProvider>
         <Toaster richColors position="top-right" />
       </body>
     </html>
